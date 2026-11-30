@@ -9,10 +9,14 @@ import { isRecord } from './isRecord.js';
 import type { ValidationResult } from './ajvValidation.js';
 import type { FeatureSource } from './featureSource.js';
 
-function cachePath(name: string, version: string): string {
+function validateFeatureName(name: string): void {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
     throw new Error(`Invalid Feature name: ${name}`);
   }
+}
+
+function cachePath(name: string, version: string): string {
+  validateFeatureName(name);
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version)) {
     throw new Error(`Invalid Feature version: ${version}`);
   }
@@ -77,6 +81,7 @@ export async function resolveFeatureSchema(
   options: FeatureSchemaOptions = {},
 ): Promise<Record<string, unknown>> {
   const featureSource = createFeatureSource(source);
+  validateFeatureName(name);
   const version =
     options.version ?? (await currentVersion(featureSource, name));
   const path = cachePath(name, version);

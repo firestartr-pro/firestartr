@@ -49,6 +49,12 @@ describe('resolveFeatureSchema', () => {
     });
   });
 
+  it('rejects an invalid Feature name before reading the index', async () => {
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, '../x'),
+    ).rejects.toThrow('Invalid Feature name: ../x');
+  });
+
   it('picks up a new index version without a refresh', async () => {
     const beforeRelease = await resolveFeatureSchema(
       PREVIOUS_SOURCE,
