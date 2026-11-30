@@ -37,7 +37,7 @@ never had an App, these are the checks that fail and the setup each one wants:
 | Check | Fails when | Smallest setup |
 |---|---|---|
 | `dot-firestartr-repo` | `<org>/.firestartr` is missing | provision the `dot-firestartr` claim |
-| `argocd-app` | `<org>/state-argocd` is missing or archived, manifests under `apps/<app>/` are unreadable, or `ApplicationSet` or `AppProject` `app-<app>` is missing or duplicated | ask the platform team to create the `ApplicationSet` and `AppProject` `app-<app>` under `apps/<app>/` in `<org>/state-argocd` (no claim backs them) |
+| `argocd-app` | `<org>/state-argocd` is missing or archived, manifests under `apps/<app>/` are unreadable, or `ApplicationSet` or `AppProject` `app-<app>` is missing or duplicated | ask the platform team to create the `ApplicationSet` and `AppProject` `app-<app>` in `<org>/state-argocd`, or to fix or remove the duplicate or unreadable files under `apps/<app>/` (no claim backs them) |
 | `service-repo` | the Service repository is missing or archived | create it, or unarchive it |
 | `registry-and-platforms` | the `chart.registry` alias is absent from `.firestartr/docker_registries/`, or a target platform, tenant or env is absent from `.firestartr/platforms/` | land one file in each directory, valid against `packages/cdk8s_renderer/src/schemas/dot-firestartr/` ([docker_registries.schema.ts](../../../../packages/cdk8s_renderer/src/schemas/dot-firestartr/docker_registries.schema.ts), [platforms.schema.ts](../../../../packages/cdk8s_renderer/src/schemas/dot-firestartr/platforms.schema.ts)) |
 | `image-types` | the registry does not list the `snapshots`/`releases` type the targets' tracks need | add the type to the registry file |

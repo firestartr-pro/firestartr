@@ -19,7 +19,6 @@ export interface PlanCheck {
 
 export interface ExistingNamedFile {
   path: string;
-  content: string;
 }
 
 export interface ArgocdFileConflict {

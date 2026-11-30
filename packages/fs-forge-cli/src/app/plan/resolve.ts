@@ -254,9 +254,9 @@ async function readExistingArgocdFiles(
     const meta = isRecord(parsed.metadata) ? parsed.metadata : undefined;
     if (meta?.name !== expectedName) continue;
     if (parsed.kind === 'ApplicationSet') {
-      applicationSets.push({ path: filePath, content: file.content });
+      applicationSets.push({ path: filePath });
     } else if (parsed.kind === 'AppProject') {
-      appProjects.push({ path: filePath, content: file.content });
+      appProjects.push({ path: filePath });
     }
   }
 

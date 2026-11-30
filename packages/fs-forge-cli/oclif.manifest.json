@@ -1808,7 +1808,7 @@
     "app:discover": {
       "aliases": [],
       "args": {},
-      "description": "Discover platform, ArgoCD, and service facts for an app (read-only)",
+      "description": "Discover platform and service facts for an app (read-only)",
       "examples": [
         "<%= config.bin %> <%= command.id %> --app my-app --json",
         "<%= config.bin %> <%= command.id %> --app my-app --service my-svc --org my-org"

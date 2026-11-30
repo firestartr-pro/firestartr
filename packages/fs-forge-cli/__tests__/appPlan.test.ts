@@ -927,8 +927,71 @@ describe('app plan (resolve, render, checks)', () => {
       const check = result.checks.find((c) => c.id === 'argocd-app');
       expect(check?.status).toBe('fail');
       expect(check?.message).toContain('apps/payments/x.yaml');
+      // The unreadable file can hold the resources, so they are not reported missing.
+      expect(check?.message).not.toContain('not found');
+      expect(check?.checklist?.join('\n')).not.toContain('create');
       expect(label).toBeDefined();
     }
+  });
+
+  it('fails the argocd-app check naming AppProject when only the ApplicationSet exists', async () => {
+    const api = new MemoryGitHubApi();
+    seedBaseRepos(api, { orgPlan: 'paid' });
+    seedArgocdApp(api, 'payments');
+    api.setBlobPaths(STATE_ARGOCD_REPO, ['apps/payments/applicationset.yaml']);
+
+    const result = await planApp({
+      api,
+      featureSource: createFakeFeatureSource(),
+      inputs: BASE_INPUTS,
+      schemaDirs: SCHEMA_DIRS,
+    });
+
+    const check = result.checks.find((c) => c.id === 'argocd-app');
+    expect(check?.status).toBe('fail');
+    expect(check?.message).toContain('AppProject "app-payments" not found');
+    expect(check?.message).not.toContain(
+      'ApplicationSet "app-payments" not found',
+    );
+    expect(check?.checklist?.join('\n')).toContain(
+      'Ask the platform team to create',
+    );
+  });
+
+  it('fails the argocd-app check for a duplicated ApplicationSet without reporting it missing or asking to create it', async () => {
+    const api = new MemoryGitHubApi();
+    seedBaseRepos(api, { orgPlan: 'paid' });
+    seedArgocdApp(api, 'payments');
+    const duplicatePath = 'apps/payments/applicationset-copy.yaml';
+    api.setBlobPaths(STATE_ARGOCD_REPO, [
+      'apps/payments/applicationset.yaml',
+      'apps/payments/appproject.yaml',
+      duplicatePath,
+    ]);
+    api.setFile(
+      STATE_ARGOCD_REPO,
+      duplicatePath,
+      YAML.stringify({
+        apiVersion: 'argoproj.io/v1alpha1',
+        kind: 'ApplicationSet',
+        metadata: { name: 'app-payments' },
+      }),
+    );
+
+    const result = await planApp({
+      api,
+      featureSource: createFakeFeatureSource(),
+      inputs: BASE_INPUTS,
+      schemaDirs: SCHEMA_DIRS,
+    });
+
+    const check = result.checks.find((c) => c.id === 'argocd-app');
+    expect(check?.status).toBe('fail');
+    expect(check?.message).toContain(duplicatePath);
+    expect(check?.message).not.toContain('not found');
+    const checklist = check?.checklist?.join('\n') ?? '';
+    expect(checklist).not.toContain('create');
+    expect(checklist).toContain('fix or remove the listed files');
   });
 
   it('fails the argocd-app check naming every file when state-argocd has duplicate kind and metadata.name', async () => {

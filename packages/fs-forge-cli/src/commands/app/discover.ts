@@ -21,7 +21,7 @@ function writeLine(value: string): void {
 
 export default class AppDiscover extends Command {
   static description =
-    'Discover platform, ArgoCD, and service facts for an app (read-only)';
+    'Discover platform and service facts for an app (read-only)';
 
   static examples = [
     '<%= config.bin %> <%= command.id %> --app my-app --json',

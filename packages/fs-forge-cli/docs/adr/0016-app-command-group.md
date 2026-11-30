@@ -62,8 +62,9 @@ requests there. Instead, `fs-forge app plan` runs the `argocd-app` check to
 verify existence only. The check fails if `<org>/state-argocd` is missing or
 archived, if manifests under `apps/<app>/` are unreadable, or if `app-<app>` is
 missing or duplicated for either kind. When `argocd-app` fails, `plan` reports
-`ready: false` with a checklist item to ask the platform team to create the
-resources, and `apply` refuses to run.
+`ready: false` with a checklist item that asks the platform team to create the
+missing resources or to fix or remove the duplicate or unreadable files, and
+`apply` refuses to run.
 
 ### One claim per PR in step 1 (user decision)
 

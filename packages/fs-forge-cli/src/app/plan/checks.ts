@@ -154,16 +154,16 @@ function checkImageTypes(context: ResolvedPlanContext): PlanCheck {
 function checkArgocdApp(context: ResolvedPlanContext): PlanCheck {
   const repoSlug = `${context.org}/state-argocd`;
   const appName = `app-${context.inputs.app}`;
-  const checklist = [
-    `Ask the platform team to create the \`ApplicationSet\` and \`AppProject\` \`${appName}\` in ${repoSlug}.`,
-  ];
+  const appDir = `apps/${context.inputs.app}/`;
+  const createChecklist = `Ask the platform team to create the \`ApplicationSet\` and \`AppProject\` \`${appName}\` in \`${repoSlug}\`.`;
+  const fixChecklist = `Ask the platform team to fix or remove the listed files under \`${appDir}\` in \`${repoSlug}\`.`;
   const repo = context.repoState.stateArgocd;
   if (!repo.exists) {
     return {
       id: 'argocd-app',
       status: 'fail',
       message: `Repository ${repoSlug} does not exist and must exist before applying this plan.`,
-      checklist,
+      checklist: [createChecklist],
     };
   }
   if (repo.archived) {
@@ -196,15 +196,27 @@ function checkArgocdApp(context: ResolvedPlanContext): PlanCheck {
       `Multiple AppProject files define "${appName}": ${duplicateAppProjects.join(', ')}.`,
     );
   }
-  if (!context.existingArgocdApplicationSet) {
-    problems.push(
-      `ApplicationSet "${appName}" not found under apps/${context.inputs.app}/.`,
-    );
+
+  // An unreadable manifest or a duplicated resource can hold the resource, so
+  // a resource only counts as missing when neither is present.
+  const hidden = parseErrors.length > 0;
+  const missing: string[] = [];
+  if (
+    !hidden &&
+    duplicateApplicationSets.length === 0 &&
+    !context.existingArgocdApplicationSet
+  ) {
+    missing.push('ApplicationSet');
   }
-  if (!context.existingArgocdAppProject) {
-    problems.push(
-      `AppProject "${appName}" not found under apps/${context.inputs.app}/.`,
-    );
+  if (
+    !hidden &&
+    duplicateAppProjects.length === 0 &&
+    !context.existingArgocdAppProject
+  ) {
+    missing.push('AppProject');
+  }
+  for (const kind of missing) {
+    problems.push(`${kind} "${appName}" not found under ${appDir}.`);
   }
 
   if (problems.length === 0) {
@@ -213,6 +225,15 @@ function checkArgocdApp(context: ResolvedPlanContext): PlanCheck {
       status: 'pass',
       message: `ApplicationSet and AppProject "${appName}" exist in ${repoSlug}.`,
     };
+  }
+  const checklist: string[] = [];
+  if (missing.length > 0) checklist.push(createChecklist);
+  if (
+    hidden ||
+    duplicateApplicationSets.length > 1 ||
+    duplicateAppProjects.length > 1
+  ) {
+    checklist.push(fixChecklist);
   }
   return {
     id: 'argocd-app',
