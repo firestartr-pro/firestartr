@@ -1,7 +1,7 @@
 # ADR 0017: Feature schemas resolve per version; the cache is keyed by version
 
 ## Status
-Accepted. Supersedes decision 1 of [ADR 0004](0004-feature-crud-architecture.md).
+Accepted. Supersedes decision 1 of [ADR 0004](./0004-feature-crud-architecture.md).
 
 ## Context
 
