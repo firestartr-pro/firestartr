@@ -38,7 +38,6 @@ export interface PlanDefaultBranches {
   claims: string;
   dotFirestartr: string;
   stateApp: string;
-  stateArgocd: string;
   service: string;
 }
 
@@ -99,7 +98,6 @@ export interface PlanRepoFiles {
   claims: RenderedFile[];
   dotFirestartr: RenderedFile[];
   stateApp: RenderedFile[];
-  stateArgocd: RenderedFile[];
   service: RenderedFile[];
 }
 
@@ -107,7 +105,6 @@ export interface PlanSchemaDirs {
   claimSchemasDir: string;
   dotFirestartrSchemasDir: string;
   actionsSchemasDir: string;
-  vendorDir: string;
 }
 
 export interface AppPlanResult {

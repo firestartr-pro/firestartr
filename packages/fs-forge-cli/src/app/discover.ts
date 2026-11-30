@@ -1,8 +1,6 @@
-import { readArgoCdFacts } from './argocd.js';
 import { parseRepoSlug, readDotFirestartr } from './dotFirestartr.js';
 import { readServiceFacts } from './serviceFacts.js';
 
-import type { ArgoCdFacts } from './argocd.js';
 import type { DotFirestartrFacts } from './dotFirestartr.js';
 import type { ServiceFacts } from './serviceFacts.js';
 import type { GitHubApi } from '../github/api.js';
@@ -13,7 +11,6 @@ export interface AppDiscoverResult {
   app: string;
   service: string;
   dotFirestartr: DotFirestartrFacts;
-  argocd: ArgoCdFacts;
   serviceFacts: ServiceFacts;
 }
 
@@ -76,10 +73,7 @@ export async function discoverApp(
 ): Promise<AppDiscoverResult> {
   const { api, org, claimsRepoName, app, featureSource } = options;
 
-  const [dotFirestartr, argocd] = await Promise.all([
-    readDotFirestartr(api, org, app),
-    readArgoCdFacts(api, org),
-  ]);
+  const dotFirestartr = await readDotFirestartr(api, org, app);
 
   const service = inferServiceName(options.service, dotFirestartr, app);
   const appServices = dotFirestartr.appConfig.present
@@ -108,7 +102,6 @@ export async function discoverApp(
     app,
     service,
     dotFirestartr,
-    argocd,
     serviceFacts,
   };
 }
@@ -141,18 +134,6 @@ export function formatDiscoverSummary(result: AppDiscoverResult): string {
       for (const err of result.dotFirestartr.errors) {
         lines.push(`  - ${err.path}: ${err.error}`);
       }
-    }
-  }
-
-  if (!result.argocd.present) {
-    lines.push('ArgoCD state: absent');
-  } else {
-    const clusters = result.argocd.clusters
-      .map((c) => `${c.name} -> ${c.url}`)
-      .join(', ');
-    lines.push(`Clusters: ${clusters || 'none'}`);
-    if (result.argocd.slackChannel) {
-      lines.push(`Slack channel: ${result.argocd.slackChannel}`);
     }
   }
 

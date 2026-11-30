@@ -18,7 +18,6 @@ export interface AppTargetInput {
   platform: string;
   tenant: string;
   env: string;
-  cluster_url: string;
   track: AppTrack;
   flavor?: string;
 }
@@ -35,7 +34,6 @@ export interface AppInputs {
   service: AppServiceInput;
   targets: AppTargetInput[];
   chart: AppChartInput;
-  slack_channel?: string;
   owner?: string;
   system?: string;
 }
@@ -44,7 +42,7 @@ export type AppInputsValidationResult =
   | { valid: true; data: AppInputs; errors: [] }
   | { valid: false; errors: string[] };
 
-// Plain Draft 2020-12 Ajv instance; kept separate from utils/ajvValidation.ts (custom claim keyword) and schema/vendorSchemas.ts (Draft-07 + strict: false for CRD schemas).
+// Plain Draft 2020-12 Ajv instance; kept separate from utils/ajvValidation.ts (custom claim keyword) and the claim-schema loader.
 const ajv = new Ajv2020({ allErrors: true });
 type CompiledAppInputsValidator = ReturnType<Ajv2020['compile']>;
 const validatorCache = new Map<string, CompiledAppInputsValidator>();

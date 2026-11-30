@@ -8,7 +8,6 @@ import {
 } from '../schema/appInputs.js';
 import { claimSchemasDir } from '../schema/claimSchemas.js';
 import { dotFirestartrSchemasDir } from '../schema/dotFirestartrSchemas.js';
-import { vendorSchemasDir } from '../schema/vendorSchemas.js';
 
 import type { PlanSchemaDirs } from './plan/index.js';
 
@@ -68,7 +67,6 @@ export async function loadAppCommandInputs(
       claimSchemasDir: claimSchemasDir(options.configRoot),
       dotFirestartrSchemasDir: dotFirestartrSchemasDir(options.configRoot),
       actionsSchemasDir: actionsSchemasDir(options.configRoot),
-      vendorDir: vendorSchemasDir(options.configRoot),
     },
   };
 }

@@ -63,7 +63,7 @@
         "description": "A single (platform, tenant, env) deployment target.",
         "type": "object",
         "additionalProperties": false,
-        "required": ["platform", "tenant", "env", "cluster_url", "track"],
+        "required": ["platform", "tenant", "env", "track"],
         "properties": {
           "platform": {
             "title": "Platform",
@@ -80,12 +80,6 @@
           "env": {
             "title": "Environment",
             "description": "Target environment name.",
-            "type": "string",
-            "minLength": 1
-          },
-          "cluster_url": {
-            "title": "Cluster URL",
-            "description": "Confirmed Kubernetes cluster API server URL for ArgoCD.",
             "type": "string",
             "minLength": 1
           },
@@ -130,12 +124,6 @@
           "minLength": 1
         }
       }
-    },
-    "slack_channel": {
-      "title": "Slack Channel",
-      "description": "Optional confirmed Slack notification channel for ArgoCD AppProject annotations.",
-      "type": "string",
-      "minLength": 1
     },
     "owner": {
       "title": "Owner",

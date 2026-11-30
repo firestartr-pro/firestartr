@@ -30,7 +30,6 @@ function makeContext(
           platform: 'eks-main',
           tenant: 'core',
           env: 'dev',
-          cluster_url: 'https://eks-main.example.com',
           track: 'snapshots',
         },
       ],
@@ -50,7 +49,6 @@ function makeContext(
       claims: 'main',
       dotFirestartr: 'main',
       stateApp: 'main',
-      stateArgocd: 'main',
       service: 'develop',
     },
     serviceClaimPath: 'components/payments-api.yaml',
@@ -127,10 +125,6 @@ describe('buildPlanSteps', () => {
           createFile('kubernetes/eks-main/core/dev.yaml'),
           createFile('kubernetes/eks-main/core/dev/values.yaml', ''),
         ],
-        stateArgocd: [
-          createFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-          createFile('apps/payments/argo-payments.Project.yaml'),
-        ],
         service: [createFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -169,15 +163,14 @@ describe('buildPlanSteps', () => {
     expect(steps[0].repos[1].files[0].path).toBe('components/payments-api.yaml');
     expect(steps[0].repos[1].files[0].content).toBe('k: v\n');
 
-    // Step 2: parallel (.firestartr, app-<app>, state-argocd)
+    // Step 2: parallel (.firestartr, app-<app>)
     expect(steps[1].step).toBe(2);
     expect(steps[1].parallel).toBe(true);
     expect(steps[1].satisfied).toBe(false);
-    expect(steps[1].waitFor).toBe('all three merged');
+    expect(steps[1].waitFor).toBe('both merged');
     expect(steps[1].repos.map((r) => r.repo)).toEqual([
       'acme/.firestartr',
       'acme/app-payments',
-      'acme/state-argocd',
     ]);
     for (const repo of steps[1].repos) {
       expect(repo.headBranch).toBe(head);
@@ -204,7 +197,6 @@ describe('buildPlanSteps', () => {
         ],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [noopFile('apps/payments/argo-payments.Project.yaml')],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -230,14 +222,6 @@ describe('buildPlanSteps', () => {
         ],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [createFile('kubernetes/eks-main/core/pro.yaml')],
-        stateArgocd: [
-          mergeFile('apps/payments/argo-payments.ApplicationSet.yaml', [
-            'eks-main',
-          ]),
-          mergeFile('apps/payments/argo-payments.Project.yaml', [
-            'core-payments-pro',
-          ]),
-        ],
         service: [mergeFile('.github/make_dispatches.yaml', ['pro'])],
       }),
     );
@@ -260,7 +244,6 @@ describe('buildPlanSteps', () => {
     expect(steps[1].repos[0].prTitle).toBeUndefined();
     expect(steps[1].repos[0].summary).toBe('nothing to change');
     expect(steps[1].repos[1].hasChanges).toBe(true);
-    expect(steps[1].repos[2].hasChanges).toBe(true);
   });
 
   it('marks all steps satisfied immediately on a full rerun with no PRs', () => {
@@ -272,10 +255,6 @@ describe('buildPlanSteps', () => {
         ],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-          noopFile('apps/payments/argo-payments.Project.yaml'),
-        ],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -294,25 +273,21 @@ describe('buildPlanSteps', () => {
     }
   });
 
-  it('keeps step 2 unsatisfied when only one of the three repos changed', () => {
+  it('keeps step 2 unsatisfied when only one of the two repos changed', () => {
     const steps = buildPlanSteps(
       makePlanResult({
         claims: [noopFile('components/app-payments.yaml')],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [createFile('kubernetes/eks-main/core/qa.yaml')],
-        stateArgocd: [
-          noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
 
     expect(steps[0].satisfied).toBe(true);
     expect(steps[1].satisfied).toBe(false);
-    expect(steps[1].waitFor).toBe('all three merged');
+    expect(steps[1].waitFor).toBe('both merged');
     expect(steps[1].repos[0].hasChanges).toBe(false);
     expect(steps[1].repos[1].hasChanges).toBe(true);
-    expect(steps[1].repos[2].hasChanges).toBe(false);
     expect(steps[2].satisfied).toBe(true);
   });
 
@@ -324,7 +299,6 @@ describe('buildPlanSteps', () => {
         ],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [noopFile('apps/payments/argo-payments.ApplicationSet.yaml')],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -347,9 +321,6 @@ describe('buildPlanSteps', () => {
         claims: [noopFile('components/app-payments.yaml')],
         dotFirestartr: [createFile('apps/payments.yaml')],
         stateApp: [createFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          createFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -366,9 +337,6 @@ describe('buildPlanSteps', () => {
         claims: [noopFile('components/app-payments.yaml')],
         dotFirestartr: [createFile('apps/payments.yml')],
         stateApp: [createFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          createFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -385,9 +353,6 @@ describe('buildPlanSteps', () => {
         claims: [noopFile('components/app-payments.yaml')],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [createFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          createFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -402,9 +367,6 @@ describe('buildPlanSteps', () => {
         claims: [noopFile('components/app-payments.yaml')],
         dotFirestartr: [createFile('apps/payments.yaml')],
         stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          createFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [noopFile('.github/make_dispatches.yaml')],
       }),
     );
@@ -434,7 +396,6 @@ describe('writePlanOutputFiles', () => {
         ],
         dotFirestartr: [conflictFile('apps/payments.yaml', 'legacy repo')],
         stateApp: [],
-        stateArgocd: [],
         service: [
           mergeFile('.github/make_dispatches.yaml', ['dev'], 'dispatches\n'),
         ],

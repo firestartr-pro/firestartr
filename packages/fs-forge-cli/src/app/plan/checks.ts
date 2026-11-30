@@ -151,6 +151,77 @@ function checkImageTypes(context: ResolvedPlanContext): PlanCheck {
   };
 }
 
+function checkArgocdApp(context: ResolvedPlanContext): PlanCheck {
+  const repoSlug = `${context.org}/state-argocd`;
+  const appName = `app-${context.inputs.app}`;
+  const checklist = [
+    `Ask the platform team to create the \`ApplicationSet\` and \`AppProject\` \`${appName}\` in ${repoSlug}.`,
+  ];
+  const repo = context.repoState.stateArgocd;
+  if (!repo.exists) {
+    return {
+      id: 'argocd-app',
+      status: 'fail',
+      message: `Repository ${repoSlug} does not exist and must exist before applying this plan.`,
+      checklist,
+    };
+  }
+  if (repo.archived) {
+    return {
+      id: 'argocd-app',
+      status: 'fail',
+      message: `Repository ${repoSlug} is archived and must be unarchived before applying this plan.`,
+      checklist: [`Unarchive repository ${repoSlug} before running app apply.`],
+    };
+  }
+
+  const problems: string[] = [];
+  const parseErrors = context.argocdParseErrors ?? [];
+  if (parseErrors.length > 0) {
+    problems.push(
+      `Unreadable ArgoCD manifests: ${parseErrors
+        .map((e) => `${e.path} (${e.reason})`)
+        .join(', ')}.`,
+    );
+  }
+  const duplicateApplicationSets = context.duplicateArgocdApplicationSets ?? [];
+  if (duplicateApplicationSets.length > 1) {
+    problems.push(
+      `Multiple ApplicationSet files define "${appName}": ${duplicateApplicationSets.join(', ')}.`,
+    );
+  }
+  const duplicateAppProjects = context.duplicateArgocdAppProjects ?? [];
+  if (duplicateAppProjects.length > 1) {
+    problems.push(
+      `Multiple AppProject files define "${appName}": ${duplicateAppProjects.join(', ')}.`,
+    );
+  }
+  if (!context.existingArgocdApplicationSet) {
+    problems.push(
+      `ApplicationSet "${appName}" not found under apps/${context.inputs.app}/.`,
+    );
+  }
+  if (!context.existingArgocdAppProject) {
+    problems.push(
+      `AppProject "${appName}" not found under apps/${context.inputs.app}/.`,
+    );
+  }
+
+  if (problems.length === 0) {
+    return {
+      id: 'argocd-app',
+      status: 'pass',
+      message: `ApplicationSet and AppProject "${appName}" exist in ${repoSlug}.`,
+    };
+  }
+  return {
+    id: 'argocd-app',
+    status: 'fail',
+    message: problems.join(' '),
+    checklist,
+  };
+}
+
 function checkArgoNotificationsApp(context: ResolvedPlanContext): PlanCheck {
   const stateRepo = `${context.org}/app-${context.inputs.app}`;
   return {
@@ -478,11 +549,7 @@ export function runPlanChecks(
       `${context.org}/.firestartr`,
       context.repoState.dotFirestartr,
     ),
-    checkTargetRepo(
-      'state-argocd-repo',
-      `${context.org}/state-argocd`,
-      context.repoState.stateArgocd,
-    ),
+    checkArgocdApp(context),
     checkTargetRepo(
       'state-app-repo',
       `${context.org}/app-${context.inputs.app}`,

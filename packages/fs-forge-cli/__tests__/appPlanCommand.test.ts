@@ -30,8 +30,6 @@ const MockCreateFeatureSource = createFeatureSource as unknown as jest.Mock;
 const ORG = 'acme';
 const CLAIMS_REPO = { owner: ORG, repo: 'claims' };
 const DOT_FIRESTARTR_REPO = { owner: ORG, repo: '.firestartr' };
-const STATE_ARGOCD_REPO = { owner: ORG, repo: 'state-argocd' };
-const SERVICE_REPO = { owner: ORG, repo: 'payments-api' };
 
 function createFakeFeatureSource(): FeatureSource {
   const index = {
@@ -75,7 +73,7 @@ function createFakeFeatureSource(): FeatureSource {
   };
 }
 
-function seedHappyApi(org = ORG): MemoryGitHubApi {
+function seedHappyApi(org = ORG, app = 'payments'): MemoryGitHubApi {
   const api = new MemoryGitHubApi();
   const claimsRepo = { owner: org, repo: 'claims' };
   const dotRepo = { owner: org, repo: '.firestartr' };
@@ -154,7 +152,28 @@ function seedHappyApi(org = ORG): MemoryGitHubApi {
     }),
   );
 
-  api.setBlobPaths(argoRepo, []);
+  api.setBlobPaths(argoRepo, [
+    `apps/${app}/applicationset.yaml`,
+    `apps/${app}/appproject.yaml`,
+  ]);
+  api.setFile(
+    argoRepo,
+    `apps/${app}/applicationset.yaml`,
+    YAML.stringify({
+      apiVersion: 'argoproj.io/v1alpha1',
+      kind: 'ApplicationSet',
+      metadata: { name: `app-${app}` },
+    }),
+  );
+  api.setFile(
+    argoRepo,
+    `apps/${app}/appproject.yaml`,
+    YAML.stringify({
+      apiVersion: 'argoproj.io/v1alpha1',
+      kind: 'AppProject',
+      metadata: { name: `app-${app}` },
+    }),
+  );
 
   api.setFile(
     svcRepo,
@@ -190,7 +209,6 @@ const VALID_INPUTS = {
       platform: 'eks-main',
       tenant: 'core',
       env: 'dev',
-      cluster_url: 'https://eks-main.example.com',
       track: 'snapshots',
     },
   ],
@@ -340,7 +358,7 @@ describe('fs-forge app plan command', () => {
 
   it('applies --org, --app, and --org-plan flag overrides', async () => {
     const overrideOrg = 'other-org';
-    const api = seedHappyApi(overrideOrg);
+    const api = seedHappyApi(overrideOrg, 'billing');
     api.orgPlans.set(overrideOrg, 'unknown');
     MockCreateGitHubApi.mockReturnValue(api);
 
@@ -425,11 +443,5 @@ describe('fs-forge app plan command', () => {
     expect(error).toBeDefined();
     expect((error as { oclif?: { exit?: number } }).oclif?.exit).toBe(2);
     expect(error?.message).toContain('Service ComponentClaim');
-  });
-
-  // Reference unused constants check avoidance
-  it('uses state-argocd and service repos in steps', async () => {
-    expect(STATE_ARGOCD_REPO.repo).toBe('state-argocd');
-    expect(SERVICE_REPO.repo).toBe('payments-api');
   });
 });

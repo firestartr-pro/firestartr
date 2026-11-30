@@ -74,7 +74,7 @@ function makeFeatureSource(
 }
 
 describe('discoverApp', () => {
-  it('reads canonical .firestartr fixtures, ApplicationSet values map, real ComponentClaim features, release_type, and tracks', async () => {
+  it('reads canonical .firestartr fixtures, real ComponentClaim features, release_type, and tracks', async () => {
     const api = new MemoryGitHubApi();
 
     // 1. .firestartr using real fixtures copied from cdk8s_renderer
@@ -90,44 +90,7 @@ describe('discoverApp', () => {
     api.setFile(dotRef, 'docker_registries/example-aws.yaml', REGISTRIES_YAML);
     api.setFile(dotRef, 'apps/example-store.yaml', APPS_YAML);
 
-    // 2. state-argocd with canonical git-generator values: {<cluster>: <URL>}
-    const argoRef = { owner: ORG, repo: 'state-argocd' };
-    api.addRepo(argoRef);
-    api.setDefaultBranch(argoRef, 'main');
-    api.setBlobPaths(argoRef, ['projects/core.yaml', 'appsets/store.yaml']);
-    api.setFile(
-      argoRef,
-      'projects/core.yaml',
-      [
-        'apiVersion: argoproj.io/v1alpha1',
-        'kind: AppProject',
-        'metadata:',
-        '  name: core',
-        '  annotations:',
-        '    notifications.argoproj.io/subscribe.on-sync-failed.slack: alerts-core, alerts-ops',
-        '    notifications.argoproj.io/subscribe.on-health-degraded.slack: alerts-core',
-        'spec:',
-        '  destinations:',
-        '    - name: eks-dev',
-        '      server: https://eks-dev.example.com',
-      ].join('\n'),
-    );
-    api.setFile(
-      argoRef,
-      'appsets/store.yaml',
-      [
-        'apiVersion: argoproj.io/v1alpha1',
-        'kind: ApplicationSet',
-        'spec:',
-        '  generators:',
-        '    - git:',
-        '        values:',
-        '          eks-pro: https://eks-pro.example.com',
-        '          eks-pre: https://eks-pre.example.com',
-      ].join('\n'),
-    );
-
-    // 3. Real ComponentClaims (no spec: wrapper; features under providers.github.features)
+    // 2. Real ComponentClaims (no spec: wrapper; features under providers.github.features)
     seedClaimsMap(api, {
       'ComponentClaim-store': 'components/store.yaml',
       'ComponentClaim-worker': 'components/worker.yaml',
@@ -220,16 +183,6 @@ describe('discoverApp', () => {
       ],
     });
 
-    expect(result.argocd).toEqual({
-      present: true,
-      clusters: [
-        { name: 'eks-dev', url: 'https://eks-dev.example.com' },
-        { name: 'eks-pre', url: 'https://eks-pre.example.com' },
-        { name: 'eks-pro', url: 'https://eks-pro.example.com' },
-      ],
-      slackChannel: 'alerts-core',
-    });
-
     expect(result.serviceFacts.owner).toBe('group:payments');
     expect(result.serviceFacts.system).toBe('commerce');
     expect(result.serviceFacts.ownerSystemDisagreement).toBe(false);
@@ -252,7 +205,6 @@ describe('discoverApp', () => {
 
     const summary = formatDiscoverSummary(result);
     expect(summary).toContain('App: example-store (org: acme, service: store)');
-    expect(summary).toContain('Slack channel: alerts-core');
     expect(summary).toContain('Release type: node (release-please-config)');
   });
 
@@ -299,7 +251,7 @@ describe('discoverApp', () => {
     });
   });
 
-  it('reports absent .firestartr and state-argocd without throwing when --service is provided', async () => {
+  it('reports absent .firestartr without throwing when --service is provided', async () => {
     const api = new MemoryGitHubApi();
     seedClaimsMap(api, { 'ComponentClaim-svc-a': 'components/svc-a.yaml' });
     api.setFile(
@@ -324,73 +276,12 @@ describe('discoverApp', () => {
       appConfig: { present: false },
       errors: [],
     });
-    expect(result.argocd).toEqual({ present: false, clusters: [] });
-    expect('slackChannel' in result.argocd).toBe(false);
     expect(result.serviceFacts.releaseType).toEqual({
       value: 'node',
       source: 'proposed',
       language: 'TypeScript',
     });
     expect(result.serviceFacts.tracks).toEqual({});
-  });
-
-  it('lists one entry per cluster, dropping a URL-named fallback when the URL has a name', async () => {
-    const api = new MemoryGitHubApi();
-    seedClaimsMap(api, { 'ComponentClaim-svc-a': 'components/svc-a.yaml' });
-    api.setFile(
-      { owner: ORG, repo: CLAIMS_REPO },
-      'claims/components/svc-a.yaml',
-      'name: svc-a\nkind: ComponentClaim\nowner: team-a\nsystem: sys-a\n',
-    );
-    api.setPrimaryLanguage({ owner: ORG, repo: 'svc-a' }, 'TypeScript');
-
-    const argoRef = { owner: ORG, repo: 'state-argocd' };
-    api.addRepo(argoRef);
-    api.setDefaultBranch(argoRef, 'main');
-    api.setBlobPaths(argoRef, ['projects/core.yaml', 'appsets/clusters.yaml']);
-    api.setFile(
-      argoRef,
-      'projects/core.yaml',
-      [
-        'kind: AppProject',
-        'metadata:',
-        '  name: core',
-        'spec:',
-        '  destinations:',
-        '    - server: https://kubernetes.default.svc',
-        '    - server: https://unnamed.example.com',
-      ].join('\n'),
-    );
-    api.setFile(
-      argoRef,
-      'appsets/clusters.yaml',
-      [
-        'kind: ApplicationSet',
-        'spec:',
-        '  generators:',
-        '    - git:',
-        '        values:',
-        '          pre-cluster: https://kubernetes.default.svc',
-        '          pre-cluster-b: https://kubernetes.default.svc',
-      ].join('\n'),
-    );
-
-    const result = await discoverApp({
-      api,
-      org: ORG,
-      claimsRepoName: CLAIMS_REPO,
-      app: 'new-app',
-      service: 'svc-a',
-    });
-
-    expect(result.argocd.clusters).toEqual([
-      {
-        name: 'https://unnamed.example.com',
-        url: 'https://unnamed.example.com',
-      },
-      { name: 'pre-cluster', url: 'https://kubernetes.default.svc' },
-      { name: 'pre-cluster-b', url: 'https://kubernetes.default.svc' },
-    ]);
   });
 
   it('throws when --service cannot be inferred or when Service claim is missing', async () => {

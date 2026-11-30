@@ -32,7 +32,6 @@ function baseInputs(overrides: Partial<AppInputs> = {}): AppInputs {
         platform: 'example-dev',
         tenant: 'example-team',
         env: 'dev',
-        cluster_url: 'https://eks-dev.example.com',
         track: 'snapshots',
       },
     ],

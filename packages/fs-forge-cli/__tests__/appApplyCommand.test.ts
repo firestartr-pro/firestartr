@@ -155,7 +155,28 @@ function seedHappyApi(org = ORG): MemoryGitHubApi {
     }),
   );
 
-  api.setBlobPaths(argoRepo, []);
+  api.setBlobPaths(argoRepo, [
+    'apps/payments/applicationset.yaml',
+    'apps/payments/appproject.yaml',
+  ]);
+  api.setFile(
+    argoRepo,
+    'apps/payments/applicationset.yaml',
+    YAML.stringify({
+      apiVersion: 'argoproj.io/v1alpha1',
+      kind: 'ApplicationSet',
+      metadata: { name: 'app-payments' },
+    }),
+  );
+  api.setFile(
+    argoRepo,
+    'apps/payments/appproject.yaml',
+    YAML.stringify({
+      apiVersion: 'argoproj.io/v1alpha1',
+      kind: 'AppProject',
+      metadata: { name: 'app-payments' },
+    }),
+  );
 
   api.setFile(
     svcRepo,
@@ -191,7 +212,6 @@ const VALID_INPUTS = {
       platform: 'eks-main',
       tenant: 'core',
       env: 'dev',
-      cluster_url: 'https://eks-main.example.com',
       track: 'snapshots',
     },
   ],

@@ -24,14 +24,12 @@ targets:
   - platform: eks-prod
     tenant: core
     env: dev
-    cluster_url: https://eks-prod.example.com
     track: snapshots
     flavor: default
 chart:
   name: web-service
   version: 1.2.3
   registry: ghcr
-slack_channel: "#alerts"
 owner: team-core
 system: payments
 `;
@@ -58,7 +56,6 @@ targets:
   - platform: eks-prod
     tenant: core
     env: pro
-    cluster_url: https://eks-prod.example.com
     track: releases
 chart:
   name: web-service
@@ -98,7 +95,6 @@ targets:
   - platform: eks-prod
     tenant: core
     env: dev
-    cluster_url: https://eks-prod.example.com
     track: pre-releases
 chart:
   name: web-service
@@ -124,7 +120,6 @@ targets:
   - platform: eks-prod
     tenant: core
     env: dev
-    cluster_url: https://eks-prod.example.com
     track: nightly
 chart:
   name: web-service
@@ -141,6 +136,20 @@ chart:
       expect(
         result.errors.some((e) => e.includes('/service/service_names')),
       ).toBe(true);
+    }
+  });
+
+  it('rejects removed cluster_url and slack_channel fields', () => {
+    const withRemovedFields = VALID_YAML.replace(
+      '    track: snapshots',
+      '    cluster_url: https://eks-prod.example.com\n    track: snapshots',
+    ).replace('owner: team-core', 'owner: team-core\nslack_channel: "#alerts"');
+    const result = parseAppInputsYaml(withRemovedFields, SCHEMAS_DIR);
+
+    expect(result.valid).toBe(false);
+    if (!result.valid) {
+      expect(result.errors.join('\n')).toContain('cluster_url');
+      expect(result.errors.join('\n')).toContain('slack_channel');
     }
   });
 

@@ -147,14 +147,6 @@ export function buildPlanSteps(result: AppPlanResult): PlanStep[] {
     prTitle: `feat(app): scaffold ${app} targets`,
   });
 
-  const stateArgocdEntry = buildRepoEntry({
-    repo: `${org}/state-argocd`,
-    baseBranch: defaultBranches.stateArgocd,
-    headBranch,
-    files: files.stateArgocd,
-    prTitle: `feat(app): configure ${app} ArgoCD manifests`,
-  });
-
   const serviceEntry = buildRepoEntry({
     repo: `${context.serviceRepoOwner}/${context.serviceRepoName}`,
     baseBranch: defaultBranches.service,
@@ -164,7 +156,7 @@ export function buildPlanSteps(result: AppPlanResult): PlanStep[] {
   });
 
   const step1Satisfied = claimsEntries.every((r) => !r.hasChanges);
-  const step2Repos = [dotFirestartrEntry, stateAppEntry, stateArgocdEntry];
+  const step2Repos = [dotFirestartrEntry, stateAppEntry];
   const step2Satisfied = step2Repos.every((r) => !r.hasChanges);
   const step3Satisfied = !serviceEntry.hasChanges;
 
@@ -182,7 +174,7 @@ export function buildPlanSteps(result: AppPlanResult): PlanStep[] {
       step: 2,
       parallel: true,
       repos: step2Repos,
-      ...(step2Satisfied ? {} : { waitFor: 'all three merged' }),
+      ...(step2Satisfied ? {} : { waitFor: 'both merged' }),
       satisfied: step2Satisfied,
     },
     {

@@ -22,7 +22,6 @@ const BASE_INPUTS: AppInputs = {
       platform: 'eks-eu',
       tenant: 'core',
       env: 'dev',
-      cluster_url: 'https://eks-eu.example.com',
       track: 'snapshots',
     },
   ],

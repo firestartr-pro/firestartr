@@ -3,7 +3,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 
 import { loadClaimSchema } from '../schema/claimSchemas.js';
 
-// Draft 2020-12 Ajv with custom x-fs-forge-unique-item-property claim keyword; kept separate from schema/appInputs.ts (plain Draft 2020-12) and schema/vendorSchemas.ts (Draft-07 + strict: false).
+// Draft 2020-12 Ajv with custom x-fs-forge-unique-item-property claim keyword; kept separate from schema/appInputs.ts (plain Draft 2020-12).
 const ajv = new Ajv2020({ allErrors: true });
 
 export function formatAjvErrors(

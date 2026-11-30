@@ -13,7 +13,6 @@ import type { RepoRef } from '../src/github/api.js';
 import { actionsSchemasDir } from '../src/schema/actionsSchemas.js';
 import { claimSchemasDir } from '../src/schema/claimSchemas.js';
 import { dotFirestartrSchemasDir } from '../src/schema/dotFirestartrSchemas.js';
-import { vendorSchemasDir } from '../src/schema/vendorSchemas.js';
 
 import { MemoryGitHubApi } from './fixtures/memoryGitHubApi.js';
 
@@ -23,7 +22,6 @@ const SCHEMA_DIRS: PlanSchemaDirs = {
   claimSchemasDir: claimSchemasDir(PACKAGE_ROOT),
   dotFirestartrSchemasDir: dotFirestartrSchemasDir(PACKAGE_ROOT),
   actionsSchemasDir: actionsSchemasDir(PACKAGE_ROOT),
-  vendorDir: vendorSchemasDir(PACKAGE_ROOT),
 };
 
 class ApplyTestGitHubApi extends MemoryGitHubApi {
@@ -91,7 +89,6 @@ function makeContext(
           platform: 'eks-main',
           tenant: 'core',
           env: 'dev',
-          cluster_url: 'https://eks-main.example.com',
           track: 'snapshots',
         },
       ],
@@ -111,7 +108,6 @@ function makeContext(
       claims: 'main',
       dotFirestartr: 'main',
       stateApp: 'main',
-      stateArgocd: 'main',
       service: 'main',
     },
     serviceClaimPath: 'claims/components/payments-api.yaml',
@@ -186,10 +182,6 @@ function makeFullPlan(
       stateApp: [
         createFile('kubernetes/eks-main/core/dev.yaml', 'env-yaml\n'),
         createFile('kubernetes/eks-main/core/dev/values.yaml', ''),
-      ],
-      stateArgocd: [
-        createFile('apps/payments/argo-payments.ApplicationSet.yaml', 'appset\n'),
-        createFile('apps/payments/argo-payments.Project.yaml', 'proj\n'),
       ],
       service: [
         mergeFile('.github/make_dispatches.yaml', ['dev'], 'dispatches\n'),
@@ -282,7 +274,6 @@ describe('applyApp', () => {
     expect(result.steps[1].repos.map((r) => r.state)).toEqual([
       'merged',
       'merged',
-      'merged',
     ]);
     expect(result.steps[2].repos.map((r) => r.state)).toEqual(['merged']);
 
@@ -306,22 +297,17 @@ describe('applyApp', () => {
     const stateAppPrIdx = api.calls.findIndex((c) =>
       c.startsWith('createPullRequest acme/app-payments@fs-forge/app-payments'),
     );
-    const argoPrIdx = api.calls.findIndex((c) =>
-      c.startsWith('createPullRequest acme/state-argocd@fs-forge/app-payments'),
-    );
     const firstGetPrIdx = api.calls.findIndex((c) =>
       c.startsWith('getPullRequest '),
     );
     expect(dotPrIdx).toBeGreaterThan(svcClaimBranchIdx);
     expect(stateAppPrIdx).toBeGreaterThan(dotPrIdx);
-    expect(argoPrIdx).toBeGreaterThan(stateAppPrIdx);
-    expect(firstGetPrIdx).toBeGreaterThan(argoPrIdx);
+    expect(firstGetPrIdx).toBeGreaterThan(stateAppPrIdx);
 
     // 3. Step 3 PR is opened only after all step 2 PRs have been polled/merged
     const lastStep2PollIdx = Math.max(
       api.calls.findIndex((c) => c.startsWith('getPullRequest acme/.firestartr')),
       api.calls.findIndex((c) => c.startsWith('getPullRequest acme/app-payments')),
-      api.calls.findIndex((c) => c.startsWith('getPullRequest acme/state-argocd')),
     );
     const step3PrIdx = api.calls.findIndex((c) =>
       c.startsWith('createPullRequest acme/payments-api@fs-forge/app-payments'),
@@ -441,13 +427,11 @@ describe('applyApp', () => {
     expect(res2.steps[1].repos.map((r) => r.state)).toEqual([
       'open',
       'open',
-      'open',
     ]);
     // Step 3 was not opened
     expect(api2.createdPulls.map((p) => p.ref.repo)).toEqual([
       '.firestartr',
       'app-payments',
-      'state-argocd',
     ]);
     expect(res2.reason).toContain(FIRESTARTR_FIRST_HINT);
   });
@@ -521,10 +505,7 @@ describe('applyApp', () => {
 
     expect(result.outcome).toBe('pending');
     expect(result.reason).toBeUndefined();
-    expect(api.createdPulls.map((p) => p.ref.repo)).toEqual([
-      '.firestartr',
-      'state-argocd',
-    ]);
+    expect(api.createdPulls.map((p) => p.ref.repo)).toEqual(['.firestartr']);
   });
 
   it('omits the merge-first hint when the app state repo PR is already merged', async () => {
@@ -553,7 +534,6 @@ describe('applyApp', () => {
     expect(result.outcome).toBe('pending');
     expect(result.reason).toContain('Timed out');
     expect(result.reason).toContain('acme/.firestartr#1');
-    expect(result.reason).toContain('acme/state-argocd#3');
     expect(result.reason).not.toContain('first');
   });
 
@@ -613,9 +593,6 @@ describe('applyApp', () => {
         noopFile('claims/components/payments-api.yaml'),
       ],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -687,9 +664,6 @@ describe('applyApp', () => {
       ],
       dotFirestartr: [noopFile('apps/payments.yaml')],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -711,9 +685,6 @@ describe('applyApp', () => {
     const plan = makeFullPlan({
       dotFirestartr: [noopFile('apps/payments.yaml')],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -791,12 +762,12 @@ describe('applyApp', () => {
   });
 
   it('returns failed (without throwing) when createPullRequest or commitFile throws mid-step in step 2', async () => {
-    // Case A: createPullRequest throws on 3rd repo
+    // Case A: createPullRequest throws on 2nd repo
     const api1 = makeApi();
     const clock1 = makeFakeClock();
     const origCreatePr = api1.createPullRequest.bind(api1);
     api1.createPullRequest = async (ref, input) => {
-      if (ref.repo === 'state-argocd') {
+      if (ref.repo === 'app-payments') {
         throw new Error('boom: createPullRequest 500');
       }
       return origCreatePr(ref, input);
@@ -816,7 +787,7 @@ describe('applyApp', () => {
 
     expect(res1.outcome).toBe('failed');
     expect(res1.reason).toContain('boom: createPullRequest 500');
-    expect(res1.steps[1].repos).toHaveLength(3);
+    expect(res1.steps[1].repos).toHaveLength(2);
     expect(res1.steps[1].repos[0]).toMatchObject({
       repo: 'acme/.firestartr',
       state: 'open',
@@ -824,11 +795,6 @@ describe('applyApp', () => {
     });
     expect(res1.steps[1].repos[1]).toMatchObject({
       repo: 'acme/app-payments',
-      state: 'open',
-      pr: { number: 2 },
-    });
-    expect(res1.steps[1].repos[2]).toMatchObject({
-      repo: 'acme/state-argocd',
       state: 'failed',
       reason: 'boom: createPullRequest 500',
     });
@@ -886,9 +852,6 @@ describe('applyApp', () => {
         noopFile('claims/components/payments-api.yaml'),
       ],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -936,9 +899,6 @@ describe('applyApp', () => {
         noopFile('claims/components/payments-api.yaml'),
       ],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -981,9 +941,6 @@ describe('applyApp', () => {
         noopFile('claims/components/payments-api.yaml'),
       ],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -1030,9 +987,6 @@ describe('applyApp', () => {
         noopFile('claims/components/payments-api.yaml'),
       ],
       stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-      stateArgocd: [
-        noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-      ],
       service: [noopFile('.github/make_dispatches.yaml')],
     });
 
@@ -1102,9 +1056,6 @@ describe('applyApp', () => {
         ],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [
           createFile('.github/make_dispatches.yaml', DISPATCHES_WITH_PAYMENTS),
         ],
@@ -1159,9 +1110,6 @@ describe('applyApp', () => {
         ],
         dotFirestartr: [noopFile('apps/payments.yaml')],
         stateApp: [noopFile('kubernetes/eks-main/core/dev.yaml')],
-        stateArgocd: [
-          noopFile('apps/payments/argo-payments.ApplicationSet.yaml'),
-        ],
         service: [createFile('.github/make_dispatches.yaml', 'deployments: []\n')],
       }),
       schemaDirs: SCHEMA_DIRS,
@@ -1187,7 +1135,12 @@ describe('applyApp', () => {
   it('fails the step when a created file appears and has no reconciler', async () => {
     const api = makeApi();
     const clock = makeFakeClock();
-    api.setFile({ owner: 'acme', repo: 'state-argocd' }, 'apps/payments/argo-payments.ApplicationSet.yaml', 'not-the-plan\n', 'appset-sha');
+    api.setFile(
+      { owner: 'acme', repo: 'app-payments' },
+      'kubernetes/eks-main/core/dev.yaml',
+      'not-the-plan\n',
+      'dev-sha',
+    );
 
     const plan: AppPlanResult = {
       ...makeFullPlan({
@@ -1206,7 +1159,7 @@ describe('applyApp', () => {
 
     expect(result.outcome).toBe('failed');
     expect(result.reason).toContain(
-      'apps/payments/argo-payments.ApplicationSet.yaml already exists in acme/state-argocd but the plan creates it',
+      'kubernetes/eks-main/core/dev.yaml already exists in acme/app-payments but the plan creates it',
     );
   });
 

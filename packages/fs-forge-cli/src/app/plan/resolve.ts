@@ -180,7 +180,6 @@ async function readExistingArgocdFiles(
   org: string,
   app: string,
 ): Promise<{
-  defaultBranch: string;
   exists: boolean;
   archived: boolean;
   applicationSet?: ExistingNamedFile;
@@ -191,7 +190,6 @@ async function readExistingArgocdFiles(
 }> {
   const ref: RepoRef = { owner: org, repo: 'state-argocd' };
   const empty = {
-    defaultBranch: 'main',
     exists: false,
     archived: false,
     parseErrors: [] as ArgocdFileConflict[],
@@ -206,7 +204,7 @@ async function readExistingArgocdFiles(
     paths = await api.listBlobPaths(ref, defaultBranch);
   } catch (error) {
     if (isNotFoundError(error)) {
-      return { ...empty, defaultBranch, exists: true, archived };
+      return { ...empty, exists: true, archived };
     }
     throw error;
   }
@@ -263,7 +261,6 @@ async function readExistingArgocdFiles(
   }
 
   return {
-    defaultBranch,
     exists: true,
     archived,
     applicationSet:
@@ -451,7 +448,6 @@ export async function resolvePlanContext(
       claims: claimsDefaultBranch,
       dotFirestartr: existingDotFirestartrAppResult.defaultBranch,
       stateApp: existingStateAppResult.defaultBranch,
-      stateArgocd: existingArgocd.defaultBranch,
       service: serviceRepoBranch.defaultBranch,
     },
     repoState: {

@@ -8,7 +8,6 @@ import { actionsSchemasDir } from '../src/schema/actionsSchemas.js';
 import type { AppInputs } from '../src/schema/appInputs.js';
 import { claimSchemasDir } from '../src/schema/claimSchemas.js';
 import { dotFirestartrSchemasDir } from '../src/schema/dotFirestartrSchemas.js';
-import { vendorSchemasDir } from '../src/schema/vendorSchemas.js';
 import type { FeatureSource } from '../src/utils/featureSource.js';
 
 import { MemoryGitHubApi } from './fixtures/memoryGitHubApi.js';
@@ -19,7 +18,6 @@ const SCHEMA_DIRS: PlanSchemaDirs = {
   claimSchemasDir: claimSchemasDir(PACKAGE_ROOT),
   dotFirestartrSchemasDir: dotFirestartrSchemasDir(PACKAGE_ROOT),
   actionsSchemasDir: actionsSchemasDir(PACKAGE_ROOT),
-  vendorDir: vendorSchemasDir(PACKAGE_ROOT),
 };
 
 const ORG = 'acme';
@@ -41,7 +39,6 @@ const BASE_INPUTS: AppInputs = {
       platform: 'eks-main',
       tenant: 'core',
       env: 'dev',
-      cluster_url: 'https://eks-main.example.com',
       track: 'snapshots',
     },
   ],
@@ -218,6 +215,31 @@ function seedBaseRepos(api: MemoryGitHubApi, options?: {
   );
 }
 
+function seedArgocdApp(api: MemoryGitHubApi, app: string): void {
+  const appName = `app-${app}`;
+  const applicationSetPath = `apps/${app}/applicationset.yaml`;
+  const appProjectPath = `apps/${app}/appproject.yaml`;
+  api.setBlobPaths(STATE_ARGOCD_REPO, [applicationSetPath, appProjectPath]);
+  api.setFile(
+    STATE_ARGOCD_REPO,
+    applicationSetPath,
+    YAML.stringify({
+      apiVersion: 'argoproj.io/v1alpha1',
+      kind: 'ApplicationSet',
+      metadata: { name: appName },
+    }),
+  );
+  api.setFile(
+    STATE_ARGOCD_REPO,
+    appProjectPath,
+    YAML.stringify({
+      apiVersion: 'argoproj.io/v1alpha1',
+      kind: 'AppProject',
+      metadata: { name: appName },
+    }),
+  );
+}
+
 describe('app plan (resolve, render, checks)', () => {
   it('plans a new App on a paid plan', async () => {
     const api = new MemoryGitHubApi();
@@ -247,14 +269,11 @@ describe('app plan (resolve, render, checks)', () => {
     expect(gh.vars).toBeUndefined();
     expect(gh.secrets).toBeUndefined();
 
-    // .firestartr, app-<app>, state-argocd, service repo all create
+    // .firestartr, app-<app>, service repo all create
     expect(result.files.dotFirestartr[0].outcome).toEqual({ kind: 'create' });
     expect(result.files.stateApp.every((f) => f.outcome.kind === 'create')).toBe(
       true,
     );
-    expect(
-      result.files.stateArgocd.every((f) => f.outcome.kind === 'create'),
-    ).toBe(true);
     expect(result.files.service[0].outcome).toEqual({ kind: 'create' });
 
     // Checks: claim-name, registry-and-platforms, image-types pass; argo + vars are info
@@ -264,6 +283,12 @@ describe('app plan (resolve, render, checks)', () => {
     expect(byId.get('image-types')?.status).toBe('pass');
     expect(byId.get('argo-notifications-app')?.status).toBe('info');
     expect(byId.get('vars-and-secrets')?.status).toBe('info');
+    // The App's ArgoCD resources are not created by the CLI: the platform team owns them.
+    expect(byId.get('argocd-app')?.status).toBe('fail');
+    expect(byId.get('argocd-app')?.message).toContain('ApplicationSet');
+    expect(byId.get('argocd-app')?.checklist?.join('\n')).toContain(
+      'acme/state-argocd',
+    );
   });
 
   it('targets the App organization for the state-repo claim', async () => {
@@ -347,13 +372,7 @@ describe('app plan (resolve, render, checks)', () => {
     for (const file of first.files.stateApp) {
       api.setFile(STATE_APP_REPO, file.path, file.content ?? '');
     }
-    api.setBlobPaths(
-      STATE_ARGOCD_REPO,
-      first.files.stateArgocd.map((f) => f.path),
-    );
-    for (const file of first.files.stateArgocd) {
-      api.setFile(STATE_ARGOCD_REPO, file.path, file.content ?? '');
-    }
+    seedArgocdApp(api, 'payments');
     api.setFile(
       SERVICE_REPO,
       first.files.service[0].path,
@@ -371,12 +390,14 @@ describe('app plan (resolve, render, checks)', () => {
       ...rerun.files.claims,
       ...rerun.files.dotFirestartr,
       ...rerun.files.stateApp,
-      ...rerun.files.stateArgocd,
       ...rerun.files.service,
     ];
     expect(allFiles.every((f) => f.outcome.kind === 'noop')).toBe(true);
     expect(
       rerun.checks.find((c) => c.id === 'claim-name')?.status,
+    ).toBe('pass');
+    expect(
+      rerun.checks.find((c) => c.id === 'argocd-app')?.status,
     ).toBe('pass');
   });
 
@@ -426,13 +447,7 @@ describe('app plan (resolve, render, checks)', () => {
     for (const file of first.files.stateApp) {
       api.setFile(STATE_APP_REPO, file.path, file.content ?? '');
     }
-    api.setBlobPaths(
-      STATE_ARGOCD_REPO,
-      first.files.stateArgocd.map((f) => f.path),
-    );
-    for (const file of first.files.stateArgocd) {
-      api.setFile(STATE_ARGOCD_REPO, file.path, file.content ?? '');
-    }
+    seedArgocdApp(api, 'payments');
     api.setFile(
       SERVICE_REPO,
       first.files.service[0].path,
@@ -447,7 +462,6 @@ describe('app plan (resolve, render, checks)', () => {
           platform: 'eks-main',
           tenant: 'core',
           env: 'pro',
-          cluster_url: 'https://eks-main.example.com',
           track: 'releases',
         },
       ],
@@ -471,9 +485,7 @@ describe('app plan (resolve, render, checks)', () => {
     expect(devFiles.every((f) => f.outcome.kind === 'noop')).toBe(true);
     expect(proFiles.every((f) => f.outcome.kind === 'create')).toBe(true);
 
-    // AppProject merges new destination; make_dispatches merges new target
-    expect(next.files.stateArgocd[0].outcome.kind).toBe('noop');
-    expect(next.files.stateArgocd[1].outcome.kind).toBe('merge');
+    // make_dispatches merges the new target
     expect(next.files.service[0].outcome.kind).toBe('merge');
   });
 
@@ -892,7 +904,7 @@ describe('app plan (resolve, render, checks)', () => {
     expect(freeOverride.files.claims[0].content).toMatch(/FS_STATE_APP_ID/);
   });
 
-  it('reports conflict naming the file when state-argocd YAML is corrupt or multi-document', async () => {
+  it('fails the argocd-app check naming the file when state-argocd YAML is corrupt or multi-document', async () => {
     for (const [label, content] of [
       ['corrupt', 'a: [\n  invalid: yaml: : :'],
       [
@@ -912,18 +924,14 @@ describe('app plan (resolve, render, checks)', () => {
         schemaDirs: SCHEMA_DIRS,
       });
 
-      expect(result.files.stateArgocd.length).toBeGreaterThanOrEqual(2);
-      for (const file of result.files.stateArgocd) {
-        expect(file.outcome.kind).toBe('conflict');
-        if (file.outcome.kind === 'conflict') {
-          expect(file.outcome.reason).toContain('apps/payments/x.yaml');
-        }
-      }
+      const check = result.checks.find((c) => c.id === 'argocd-app');
+      expect(check?.status).toBe('fail');
+      expect(check?.message).toContain('apps/payments/x.yaml');
       expect(label).toBeDefined();
     }
   });
 
-  it('reports conflict naming every file when state-argocd has duplicate kind and metadata.name', async () => {
+  it('fails the argocd-app check naming every file when state-argocd has duplicate kind and metadata.name', async () => {
     const api = new MemoryGitHubApi();
     seedBaseRepos(api, { orgPlan: 'paid' });
     api.setBlobPaths(STATE_ARGOCD_REPO, [
@@ -958,12 +966,10 @@ describe('app plan (resolve, render, checks)', () => {
       schemaDirs: SCHEMA_DIRS,
     });
 
-    const appSet = result.files.stateArgocd[0];
-    expect(appSet.outcome.kind).toBe('conflict');
-    if (appSet.outcome.kind === 'conflict') {
-      expect(appSet.outcome.reason).toContain('apps/payments/a.yaml');
-      expect(appSet.outcome.reason).toContain('apps/payments/b.yaml');
-    }
+    const check = result.checks.find((c) => c.id === 'argocd-app');
+    expect(check?.status).toBe('fail');
+    expect(check?.message).toContain('apps/payments/a.yaml');
+    expect(check?.message).toContain('apps/payments/b.yaml');
   });
 
   it('throws descriptive errors naming repo/path for unparsable Service claim and invalid claims-map.json', async () => {
@@ -998,7 +1004,7 @@ describe('app plan (resolve, render, checks)', () => {
     const cases = [
       {
         repo: STATE_ARGOCD_REPO,
-        checkId: 'state-argocd-repo',
+        checkId: 'argocd-app',
         slug: 'acme/state-argocd',
       },
       {
@@ -1036,7 +1042,7 @@ describe('app plan (resolve, render, checks)', () => {
     const cases = [
       {
         repo: STATE_ARGOCD_REPO,
-        checkId: 'state-argocd-repo',
+        checkId: 'argocd-app',
         slug: 'acme/state-argocd',
       },
       {

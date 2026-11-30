@@ -17,9 +17,4 @@ export type {
   RenderStateAppClaimOptions,
   ServiceClaimDefaults,
 } from './stateAppClaim.js';
-export { renderStateArgocd } from './stateArgocd.js';
-export type {
-  RenderedArgocdFiles,
-  RenderStateArgocdOptions,
-} from './stateArgocd.js';
 export type { RenderedFile, RenderOutcome } from './types.js';
