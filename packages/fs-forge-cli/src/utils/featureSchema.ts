@@ -7,52 +7,85 @@ import { createFeatureSource } from './featureSource.js';
 import { isRecord } from './isRecord.js';
 
 import type { ValidationResult } from './ajvValidation.js';
+import type { FeatureSource } from './featureSource.js';
 
-function cachePath(name: string): string {
+function cachePath(name: string, version: string): string {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
     throw new Error(`Invalid Feature name: ${name}`);
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version)) {
+    throw new Error(`Invalid Feature version: ${version}`);
   }
   const cacheDir =
     process.env.FS_FORGE_FEATURE_CACHE_DIR ??
     join(homedir(), '.cache', 'fs-forge', 'features');
-  return join(cacheDir, `${name}.json`);
+  return join(cacheDir, `${name}@${version}.json`);
 }
 
-export async function resolveLatestFeatureSchema(
-  source: string,
+async function readCachedSchema(
+  path: string,
   name: string,
-  refresh = false,
-): Promise<Record<string, unknown>> {
-  const path = cachePath(name);
-  if (!refresh) {
-    let content: string | undefined;
-    try {
-      content = await readFile(path, 'utf8');
-    } catch (error) {
-      if (!isRecord(error) || !('code' in error) || error.code !== 'ENOENT') {
-        throw new Error(
-          `Unable to read cached schema for Feature ${name}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
+  version: string,
+): Promise<Record<string, unknown> | undefined> {
+  let content: string;
+  try {
+    content = await readFile(path, 'utf8');
+  } catch (error) {
+    if (isRecord(error) && 'code' in error && error.code === 'ENOENT') {
+      return undefined;
     }
-    if (content !== undefined) {
-      try {
-        const cached: unknown = JSON.parse(content);
-        if (isRecord(cached)) return cached;
-      } catch {
-        // Invalid cache entries are replaced from the Feature source below.
-      }
-    }
+    throw new Error(
+      `Unable to read cached schema for Feature ${name}@${version}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
   }
+  try {
+    const cached: unknown = JSON.parse(content);
+    if (isRecord(cached)) return cached;
+  } catch {
+    // Invalid cache entries are replaced from the Feature source below.
+  }
+  return undefined;
+}
 
-  const featureSource = createFeatureSource(source);
+async function currentVersion(
+  featureSource: FeatureSource,
+  name: string,
+): Promise<string> {
   const feature = (await featureSource.readFeatureIndex()).features.find(
     (candidate) => candidate.name === name,
   );
   if (!feature) throw new Error(`Unknown Feature: ${name}`);
-  const schema = await featureSource.readFeatureSchema(name, feature.version);
+  return feature.version;
+}
+
+export interface FeatureSchemaOptions {
+  /** The pinned Feature version. Without it the source index decides. */
+  version?: string;
+  refresh?: boolean;
+}
+
+/**
+ * Resolves a Feature's args schema for the pinned version, or for the version
+ * the Feature index marks current when none is pinned. The `<name>@<version>`
+ * cache entry is used until `refresh` asks the Feature source again.
+ */
+export async function resolveFeatureSchema(
+  source: string,
+  name: string,
+  options: FeatureSchemaOptions = {},
+): Promise<Record<string, unknown>> {
+  const featureSource = createFeatureSource(source);
+  const version =
+    options.version ?? (await currentVersion(featureSource, name));
+  const path = cachePath(name, version);
+  if (!options.refresh) {
+    const cached = await readCachedSchema(path, name, version);
+    if (cached) return cached;
+  }
+
+  const schema = await featureSource.readFeatureSchema(name, version);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(schema, null, 2)}\n`, 'utf8');
   return schema;

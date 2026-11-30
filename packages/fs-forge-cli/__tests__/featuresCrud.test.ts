@@ -192,7 +192,7 @@ describe('Feature CRUD', () => {
     );
   });
 
-  it('refreshes and reuses the latest Feature schema cache', async () => {
+  it('refreshes and reuses the pinned Feature schema cache', async () => {
     const previousCache = process.env.FS_FORGE_FEATURE_CACHE_DIR;
     process.env.FS_FORGE_FEATURE_CACHE_DIR = join(
       tmpdir(),
@@ -245,7 +245,6 @@ describe('Feature CRUD', () => {
         '--source',
         join(FEATURE_SOURCE, 'missing'),
       ]);
-
       expect(error?.message).toContain('Unable to read feature source');
       expect(error?.message).not.toContain('cached schema');
     } finally {
@@ -503,7 +502,7 @@ describe('Feature CRUD', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it('rejects args that do not match the latest Feature schema', async () => {
+  it('rejects args that do not match the resolved Feature schema', async () => {
     const {error} = await run(FeaturesAdd, [
       '-f',
       COMPONENT,

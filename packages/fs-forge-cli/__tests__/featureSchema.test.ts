@@ -3,7 +3,7 @@ import {mkdtemp} from 'fs/promises';
 import {tmpdir} from 'os';
 import {join} from 'path';
 
-import {resolveLatestFeatureSchema, validateFeatureArgs} from '../src/utils/featureSchema';
+import {resolveFeatureSchema, validateFeatureArgs} from '../src/utils/featureSchema';
 
 const FEATURE_SOURCES = join(
   process.cwd(),
@@ -32,15 +32,31 @@ afterAll(() => {
   }
 });
 
-describe('resolveLatestFeatureSchema', () => {
+describe('resolveFeatureSchema', () => {
+  it('resolves the pinned version when the index lists another one', async () => {
+    const schema = await resolveFeatureSchema(
+      RELEASED_SOURCE,
+      'release_please',
+      {version: '1.8.1'},
+    );
+
+    expect(schema.version).toBe('1.8.1');
+    expect(schema.properties).toEqual({
+      pinned_only: {
+        type: 'boolean',
+        description: 'Arg only release_please 1.8.1 accepts',
+      },
+    });
+  });
+
   it('picks up a new index version without a refresh', async () => {
-    const beforeRelease = await resolveLatestFeatureSchema(
+    const beforeRelease = await resolveFeatureSchema(
       PREVIOUS_SOURCE,
       'release_please',
     );
     expect(beforeRelease.version).toBe('1.8.1');
 
-    const afterRelease = await resolveLatestFeatureSchema(
+    const afterRelease = await resolveFeatureSchema(
       RELEASED_SOURCE,
       'release_please',
     );
