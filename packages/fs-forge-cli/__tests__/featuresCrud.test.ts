@@ -36,6 +36,7 @@ const INVALID_FEATURE_CACHE = join(
   'invalid-feature-cache',
 );
 const FEATURE_SCHEMA_FLAGS = ['--source', FEATURE_SOURCE, '--refresh'];
+const RELEASED_FEATURE_SOURCE = join(FEATURE_SOURCE, 'versioned');
 const COMPONENT = join(ROOT, '__tests__', 'fixtures', 'valid', 'component.yaml');
 const COMPONENT_WITH_FEATURES = join(
   ROOT,
@@ -439,6 +440,27 @@ describe('Feature CRUD', () => {
       valid: false,
     });
     expect(stdout).toContain('Feature feature_a');
+  });
+
+  it('deep-validates attached Feature args against the pinned version', async () => {
+    const pinned = join(
+      ROOT,
+      '__tests__',
+      'fixtures',
+      'valid',
+      'component-feature-pinned-version.yaml',
+    );
+    const {stdout, error} = await run(Validate, [
+      '-f',
+      pinned,
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+    ]);
+    const [result] = JSON.parse(stdout);
+
+    expect(error).toBeUndefined();
+    expect(result).toMatchObject({kind: 'ComponentClaim', valid: true});
+    expect(result.errors).toEqual([]);
   });
 
   it('preserves structural errors for malformed Feature references', async () => {
