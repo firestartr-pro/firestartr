@@ -50,4 +50,4 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 | [Org-bound commands](./org-bound.md) | read, write | `defaults`, `discovery map/org-elements`, `preflight`, `watch-checks`, `edit`, `delete`, and every `--commit` path |
 | [App command group](./app.md) | offline, read, write | `schema` (`AppInputs`), `app discover`, `app plan`, `app apply` |
 
-Org-bound modes were exercised against a stand-in `gh` only; the first live run of `org-bound.md` is unproven.
+Both org-bound modes were exercised live against `pre-vieitesss`; a write drive still needs the user's approval and a fresh reading of its diff.

@@ -36,6 +36,12 @@ export default {
                 pattern: '^([a-zA-Z0-9._-]+)$',
               },
               remoteRef: { type: 'string' },
+              property: {
+                type: 'string',
+                minLength: 1,
+                description:
+                  'Selects one field of a JSON-valued remote secret (ESO remoteRef.property). Passed verbatim; each ESO provider interprets the path (e.g. dot notation).',
+              },
             },
             required: ['secretName'],
           },
