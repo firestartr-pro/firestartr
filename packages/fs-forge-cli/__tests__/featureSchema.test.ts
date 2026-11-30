@@ -1,6 +1,53 @@
-import {describe, expect, it} from '@jest/globals';
+import {afterAll, beforeEach, describe, expect, it} from '@jest/globals';
+import {mkdtemp} from 'fs/promises';
+import {tmpdir} from 'os';
+import {join} from 'path';
 
-import {validateFeatureArgs} from '../src/utils/featureSchema';
+import {resolveLatestFeatureSchema, validateFeatureArgs} from '../src/utils/featureSchema';
+
+const FEATURE_SOURCES = join(
+  process.cwd(),
+  '__tests__',
+  'fixtures',
+  'feature-sources',
+);
+// The Feature is at 2.0.0: its index lists 2.0.0 and both versions are
+// published, so only the requested version can explain the schema returned.
+const RELEASED_SOURCE = join(FEATURE_SOURCES, 'versioned');
+// The same Feature as it was indexed before 2.0.0 was released.
+const PREVIOUS_SOURCE = join(FEATURE_SOURCES, 'versioned-previous');
+const ORIGINAL_CACHE_DIR = process.env.FS_FORGE_FEATURE_CACHE_DIR;
+
+beforeEach(async () => {
+  process.env.FS_FORGE_FEATURE_CACHE_DIR = await mkdtemp(
+    join(tmpdir(), 'fs-forge-feature-schema-'),
+  );
+});
+
+afterAll(() => {
+  if (ORIGINAL_CACHE_DIR === undefined) {
+    delete process.env.FS_FORGE_FEATURE_CACHE_DIR;
+  } else {
+    process.env.FS_FORGE_FEATURE_CACHE_DIR = ORIGINAL_CACHE_DIR;
+  }
+});
+
+describe('resolveLatestFeatureSchema', () => {
+  it('picks up a new index version without a refresh', async () => {
+    const beforeRelease = await resolveLatestFeatureSchema(
+      PREVIOUS_SOURCE,
+      'release_please',
+    );
+    expect(beforeRelease.version).toBe('1.8.1');
+
+    const afterRelease = await resolveLatestFeatureSchema(
+      RELEASED_SOURCE,
+      'release_please',
+    );
+
+    expect(afterRelease.version).toBe('2.0.0');
+  });
+});
 
 describe('validateFeatureArgs', () => {
   it('does not crash on a schema declaring an unregistered $schema draft', () => {
