@@ -91,11 +91,17 @@ export class SecretsChart extends BaseSecretsChart {
       ?.secrets || []) {
       templateData[secret.secretName] = `{{ .${secret.secretName} }}`;
 
+      const remoteRef: any = {
+        key: secret.remoteRef ? secret.remoteRef : secret.secretName,
+      };
+
+      if (secret.property) {
+        remoteRef.property = secret.property;
+      }
+
       refsData.push({
         secretKey: secret.secretName,
-        remoteRef: {
-          key: secret.remoteRef ? secret.remoteRef : secret.secretName,
-        },
+        remoteRef,
       });
     }
 
