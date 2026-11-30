@@ -1,6 +1,4 @@
-import common from 'catalog_common';
-
-import { ClaimValidation } from '../src/claims';
+import { validateClaimAgainstSchema } from '../src/skills/validate-claim-against-schema';
 
 import {
   createTestContext,
@@ -35,13 +33,11 @@ describe('SecretsClaim externalSecrets.secrets[].property', () => {
     ]);
   }
 
-  async function validate(): Promise<void> {
-    const claim: string = await context.getFile('secret_a');
-
-    ClaimValidation.validateClaim(
-      common.io.fromYaml(claim),
-      'firestartr.dev://common/SecretsClaim',
-    );
+  async function validate() {
+    return validateClaimAgainstSchema({
+      claimPath: await context.getFilePath('secret_a'),
+      schemaType: 'SecretsClaim',
+    });
   }
 
   it('accepts a non-empty property', async () => {
@@ -53,7 +49,10 @@ describe('SecretsClaim externalSecrets.secrets[].property', () => {
       },
     ]);
 
-    await expect(validate()).resolves.toBeUndefined();
+    const result = await validate();
+
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
   });
 
   it('rejects an empty property', async () => {
@@ -61,7 +60,14 @@ describe('SecretsClaim externalSecrets.secrets[].property', () => {
       { secretName: 'kevin_token', remoteRef: 'creds', property: '' },
     ]);
 
-    await expect(validate()).rejects.toBeDefined();
+    const result = await validate();
+
+    expect(result.valid).toBe(false);
+    expect(
+      result.errors.some((error) =>
+        error.message?.includes('must NOT have fewer than 1 characters'),
+      ),
+    ).toBe(true);
   });
 
   it('renders remoteRef.property when it is set', async () => {
