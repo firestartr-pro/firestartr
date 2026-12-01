@@ -167,6 +167,32 @@ describe('fs-forge hydrate', () => {
       });
     });
 
+    it('reports the dispatched run without waiting with --no-wait', async () => {
+      const api = mockClient();
+      const { result, stderr } = await captureOutput(async () => {
+        await Hydrate.run(
+          [
+            'component',
+            'my-component',
+            '--org',
+            'my-org',
+            '--commit',
+            '--no-wait',
+          ],
+          { root: ROOT },
+        );
+        return 0;
+      });
+
+      expect(result).toBe(0);
+      expect(api.dispatched).toHaveLength(1);
+      expect(stderr).toContain('Hydrate workflow dispatched (no-wait):');
+      expect(stderr).not.toContain('Hydrat ');
+      expect(api.calls).not.toContain(
+        'listWorkflowRuns my-org/claims:hydrate-github-claim.yaml@main',
+      );
+    });
+
     it('fails when claim does not exist', async () => {
       mockClient();
       const result = await captureOutput(() =>
