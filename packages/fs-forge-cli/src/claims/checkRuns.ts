@@ -40,6 +40,17 @@ export interface WatchCheckOptions {
   timeoutMs?: number;
   pollIntervalMs?: number;
   waitForRegistration?: boolean;
+  /**
+   * Called after every poll that still has unfinished runs, and once more at
+   * the deadline (`timedOut`), before `settleWhen` is asked. For progress output.
+   */
+  onPoll?: (checkRuns: CheckRunSummary[], timedOut: boolean) => Promise<void>;
+  /**
+   * Return true to decide now from the runs that already completed: the
+   * result's `checkRuns` then leave the unfinished ones out. Asked after
+   * `onPoll`, with the same arguments.
+   */
+  settleWhen?: (checkRuns: CheckRunSummary[], timedOut: boolean) => boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
@@ -59,19 +70,53 @@ export async function watchCheckRuns(
     const checkRuns = await api.listCheckRunsForPullRequest(ref, prNumber);
     const allCompleted =
       (!options.waitForRegistration || checkRuns.length > 0) &&
-      checkRuns.every((cr) => cr.status === 'completed');
+      checkRuns.every(isCompleted);
 
     if (allCompleted) {
       return aggregateResults(checkRuns);
+    }
+
+    await options.onPoll?.(checkRuns, false);
+    if (options.settleWhen?.(checkRuns, false)) {
+      return aggregateResults(checkRuns.filter(isCompleted));
     }
 
     await sleep(pollIntervalMs);
   }
 
   const checkRuns = await api.listCheckRunsForPullRequest(ref, prNumber);
+  await options.onPoll?.(checkRuns, true);
+  if (options.settleWhen?.(checkRuns, true)) {
+    return aggregateResults(checkRuns.filter(isCompleted));
+  }
   const aggregated = aggregateResults(checkRuns);
   aggregated.overallConclusion = 'timeout';
   return aggregated;
+}
+
+function isCompleted(checkRun: CheckRunSummary): boolean {
+  return checkRun.status === 'completed';
+}
+
+// Assumption: the reconciliation that applies a merged wet PR reports a check
+// run whose name has the word "apply" (`apply`, `<claim> - apply`).
+const APPLY_CHECK = /\bapply\b/i;
+
+/**
+ * Whether the completed runs of a merged PR already give a verdict: one of them
+ * is a failure, or the apply succeeded. Slower runs after the apply (for
+ * example `synth`) then change nothing the user needs to wait for. A PR with no
+ * completed run has no verdict yet.
+ */
+export function isSettledAfterMerge(checkRuns: CheckRunSummary[]): boolean {
+  const completed = checkRuns.filter(isCompleted);
+  if (completed.length === 0) return false;
+  if (aggregateResults(completed).overallConclusion !== 'success') return true;
+  return completed.some(
+    (cr) =>
+      APPLY_CHECK.test(cr.name) &&
+      aggregateResults([cr]).overallConclusion === 'success',
+  );
 }
 
 export async function pointInTimeCheck(

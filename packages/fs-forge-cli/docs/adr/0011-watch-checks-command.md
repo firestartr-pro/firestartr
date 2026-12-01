@@ -13,3 +13,18 @@ State repos are discovered by convention (`<org>/state-github`, `<org>/state-inf
 with a `--state-repos` override. The most recent open wet PR is selected when
 multiple match. Timeout defaults to 30 minutes with 10s polling. Exit codes are
 distinct: 0=pass, 1=fail, 2=timeout, 3=wet-PR-not-found.
+
+## Update: a merged wet PR is judged by its completed runs
+
+The provision workflow merges the wet PR and then stops; the operator reconciles
+afterwards. Waiting for every check run on a merged PR made a change that was
+already applied end in `Wet PR checks failed: timeout` whenever a slow run after
+the apply (for example `synth`) outlived the timeout.
+
+For the `--commit` post-provision watch only (`watchWetPrChecks`), once the PR is
+merged the watch stops as soon as the completed runs give a verdict: a completed
+failure, or a successful `apply`. If the timeout is reached on a merged PR, the
+PR is judged by the runs that completed and a line names the ones that did not.
+A merged PR with no completed run still fails (`no_checks`). An open PR keeps the
+rule above: every run must complete. The standalone `watch-checks` command is
+unchanged.
