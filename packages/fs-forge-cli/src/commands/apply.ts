@@ -33,6 +33,10 @@ export default class Apply extends Command {
     refresh: Flags.boolean({
       description: 'Refresh cached Feature schemas',
     }),
+    path: Flags.string({
+      description:
+        'Destination path for a new SecretsClaim or TFWorkspaceClaim; must match an existing claim path',
+    }),
     org: MUTATION_CONTROL_FLAGS.org,
     commit: MUTATION_CONTROL_FLAGS.commit,
     'no-wait': MUTATION_CONTROL_FLAGS['no-wait'],
@@ -45,6 +49,7 @@ export default class Apply extends Command {
     '<%= config.bin %> <%= command.id %> -f claim.yaml',
     '<%= config.bin %> <%= command.id %> -f claim.yaml --org my-org',
     '<%= config.bin %> <%= command.id %> -f claim.yaml --org my-org --commit --issue 42',
+    '<%= config.bin %> <%= command.id %> -f secret.yaml --path claims/secrets/my-secret.yaml --commit',
   ];
 
   async run(): Promise<void> {
@@ -84,6 +89,7 @@ export default class Apply extends Command {
       commit: flags.commit,
       noWait: flags['no-wait'],
       waitForChecks: flags['wait-for-checks'],
+      path: flags.path,
       stateRepos:
         flags.commit && flags.org
           ? parseStateRepos(flags['state-repos'], flags.org)

@@ -1,3 +1,5 @@
+import { posix } from 'path';
+
 import { claimExists } from '../claims/claimsMap.js';
 import {
   claimsRepo,
@@ -29,6 +31,8 @@ export interface ClaimApplyOptions extends AuditTrailOptions {
   noWait?: boolean;
   waitForChecks?: boolean;
   stateRepos?: string[];
+  /** Destination in the claims repo; required to create a path-required kind. */
+  path?: string;
   writeOutput: (output: string) => void;
   writeDiagnostic: (output: string) => void;
 }
@@ -43,15 +47,31 @@ type ApplyTarget =
   | { operation: 'create'; path: string }
   | { operation: 'edit'; path: string; existingSha: string };
 
+/** An explicit `--path` may only name the path an existing claim already has. */
+function assertPathMatches(existingPath: string, path?: string): void {
+  if (path !== undefined && posix.normalize(path) !== existingPath) {
+    throw new Error(
+      `--path ${path} does not match the existing claim path ${existingPath}`,
+    );
+  }
+}
+
 async function resolveTarget(
   repo: ClaimsRepo,
   kind: ClaimKind,
   name: string,
+  path?: string,
 ): Promise<ApplyTarget> {
   const existing = await findExistingClaim(repo, kind, name);
-  return existing
-    ? { operation: 'edit', path: existing.filePath, existingSha: existing.sha }
-    : { operation: 'create', path: deterministicPath(kind, name) };
+  if (!existing) {
+    return { operation: 'create', path: deterministicPath(kind, name, path) };
+  }
+  assertPathMatches(existing.filePath, path);
+  return {
+    operation: 'edit',
+    path: existing.filePath,
+    existingSha: existing.sha,
+  };
 }
 
 /** The claim the claims map knows under `<Kind>-<name>`, with its path and sha. */
@@ -66,41 +86,15 @@ async function findExistingClaim(
 }
 
 /**
- * The dry run's create/update line. It skips the destination path for a kind
- * that only takes an explicit one, which `apply` does not carry.
- */
-async function describeTarget(
-  repo: ClaimsRepo,
-  kind: ClaimKind,
-  name: string,
-  writeDiagnostic: (output: string) => void,
-): Promise<void> {
-  const existing = await findExistingClaim(repo, kind, name);
-  if (existing) {
-    writeDiagnostic(`Would update ${kind}-${name} at ${existing.filePath}\n`);
-    return;
-  }
-  let path: string | undefined;
-  try {
-    path = deterministicPath(kind, name);
-  } catch {
-    // A kind that needs an explicit path: it would be created, path unknown.
-  }
-  writeDiagnostic(
-    path
-      ? `Would create ${kind}-${name} at ${path}\n`
-      : `Would create ${kind}-${name}\n`,
-  );
-}
-
-/**
- * The dry run reports create vs update only when the claims repo is readable:
- * without an org, or when the repo read fails, the claim is printed alone.
+ * The dry run's create/update line, best effort: without an org or a readable
+ * claims repo the claim is printed alone. An explicit `--path` is checked
+ * rather than swallowed, because it is the user's own input.
  */
 async function describeDryRun(options: {
   org?: string;
   kind: ClaimKind;
   name: string;
+  path?: string;
   writeDiagnostic: (output: string) => void;
 }): Promise<void> {
   let orgName: string;
@@ -109,13 +103,14 @@ async function describeDryRun(options: {
   } catch {
     return;
   }
+
+  let existing: ResolvedClaim | undefined;
   try {
     const ref = resolveClaimsRepository(orgName);
-    await describeTarget(
+    existing = await findExistingClaim(
       claimsRepo(createGitHubApi(), ref.owner, ref.repo),
       options.kind,
       options.name,
-      options.writeDiagnostic,
     );
   } catch (error) {
     options.writeDiagnostic(
@@ -123,6 +118,34 @@ async function describeDryRun(options: {
         error instanceof Error ? error.message : String(error)
       }\n`,
     );
+    return;
+  }
+
+  if (existing) {
+    assertPathMatches(existing.filePath, options.path);
+    options.writeDiagnostic(
+      `Would update ${options.kind}-${options.name} at ${existing.filePath}\n`,
+    );
+    return;
+  }
+
+  const destination =
+    options.path !== undefined
+      ? deterministicPath(options.kind, options.name, options.path)
+      : defaultDestination(options.kind, options.name);
+  options.writeDiagnostic(
+    destination
+      ? `Would create ${options.kind}-${options.name} at ${destination}\n`
+      : `Would create ${options.kind}-${options.name}\n`,
+  );
+}
+
+/** The kind's default destination; undefined when it only takes `--path`. */
+function defaultDestination(kind: ClaimKind, name: string): string | undefined {
+  try {
+    return deterministicPath(kind, name);
+  } catch {
+    return undefined;
   }
 }
 
@@ -139,6 +162,7 @@ export async function runClaimApply(
       noWait = false,
       waitForChecks = false,
       stateRepos,
+      path,
       writeOutput,
       writeDiagnostic,
     } = options;
@@ -146,14 +170,14 @@ export async function runClaimApply(
 
     if (!commit) {
       writeOutput(output);
-      await describeDryRun({ org, kind, name, writeDiagnostic });
+      await describeDryRun({ org, kind, name, path, writeDiagnostic });
       return { output };
     }
 
     const orgName = requireOrg(org);
     const ref = resolveClaimsRepository(orgName);
     const repo = claimsRepo(createGitHubApi(), ref.owner, ref.repo);
-    const target = await resolveTarget(repo, kind, name);
+    const target = await resolveTarget(repo, kind, name, path);
     const { publishUrl } = await withAuditTrail(
       { repo, operation: target.operation, kind, name },
       options,

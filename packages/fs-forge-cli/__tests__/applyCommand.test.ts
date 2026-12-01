@@ -32,6 +32,7 @@ const INVALID_FILE = join(
 );
 const UNKNOWN_KIND_FILE = join(FIXTURES, 'invalid', 'unknown-kind.yaml');
 const NO_NAME_FILE = join(FIXTURES, 'invalid', 'no-name.yaml');
+const SECRETS_FILE = join(FIXTURES, 'valid', 'secrets.yaml');
 const BAD_FEATURE_ARGS_FILE = join(
   FIXTURES,
   'invalid',
@@ -239,6 +240,131 @@ describe('fs-forge apply', () => {
     expect(error?.message).toContain('owner');
     expect(MockCreateGitHubApi).not.toHaveBeenCalled();
     expect(api.calls).toEqual([]);
+  });
+
+  it('dry-runs a new path-required claim at the given --path', async () => {
+    const api = mockClient();
+
+    const { stderr, error } = await run([
+      '-f',
+      SECRETS_FILE,
+      '--path',
+      'claims/secrets/my-secret.yaml',
+      '--org',
+      'my-org',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(stderr).toBe(
+      'Would create SecretsClaim-my-secret at claims/secrets/my-secret.yaml\n',
+    );
+    expect(api.committed).toEqual([]);
+  });
+
+  it('commits a new SecretsClaim to the given --path', async () => {
+    const api = mockClient();
+
+    const applied = await run([
+      '-f',
+      SECRETS_FILE,
+      '--path',
+      'claims/secrets/my-secret.yaml',
+      '--org',
+      'my-org',
+      '--commit',
+    ]);
+
+    expect(applied.error).toBeUndefined();
+    expect(api.committed).toEqual([
+      {
+        ref: { owner: 'my-org', repo: 'claims' },
+        path: 'claims/secrets/my-secret.yaml',
+        branch: 'fs-forge/SecretsClaim-my-secret',
+        message: 'SecretsClaim-my-secret: update claim',
+        content: expect.stringContaining('kind: SecretsClaim'),
+      },
+    ]);
+    expect(api.dispatched[0].inputs).toMatchObject({
+      claimType: 'SecretsClaim',
+      claimName: 'my-secret',
+    });
+  });
+
+  it('rejects a new path-required claim without --path', async () => {
+    const api = mockClient();
+
+    const { error } = await run([
+      '-f',
+      SECRETS_FILE,
+      '--org',
+      'my-org',
+      '--commit',
+    ]);
+
+    expect(error?.message).toBe(
+      'SecretsClaim requires --path when committing',
+    );
+    expect(api.committed).toEqual([]);
+    expect(api.dispatched).toEqual([]);
+  });
+
+  it('rejects a --path that differs from the existing claim path', async () => {    const api = mockClient();
+
+    const { error } = await run([
+      '-f',
+      COMPONENT_FILE,
+      '--path',
+      'claims/components/other.yaml',
+      '--org',
+      'my-org',
+      '--commit',
+    ]);
+
+    expect(error?.message).toBe(
+      '--path claims/components/other.yaml does not match the existing claim path claims/components/my-component.yaml',
+    );
+    expect(api.committed).toEqual([]);
+    expect(api.dispatched).toEqual([]);
+  });
+
+  it('rejects a mismatched --path on a dry run too', async () => {
+    const api = mockClient();
+
+    const { error } = await run([
+      '-f',
+      COMPONENT_FILE,
+      '--path',
+      'claims/components/other.yaml',
+      '--org',
+      'my-org',
+    ]);
+
+    expect(error?.message).toBe(
+      '--path claims/components/other.yaml does not match the existing claim path claims/components/my-component.yaml',
+    );
+    expect(api.committed).toEqual([]);
+  });
+
+  it('accepts a --path equal to the existing claim path', async () => {
+    const api = mockClient();
+
+    const applied = await run([
+      '-f',
+      COMPONENT_FILE,
+      '--path',
+      'claims/components/my-component.yaml',
+      '--org',
+      'my-org',
+      '--commit',
+    ]);
+
+    expect(applied.error).toBeUndefined();
+    expect(api.committed[0]).toEqual(
+      expect.objectContaining({
+        path: 'claims/components/my-component.yaml',
+        sha: 'claim-sha',
+      }),
+    );
   });
 
   it('rejects a claim kind the registry does not know', async () => {
