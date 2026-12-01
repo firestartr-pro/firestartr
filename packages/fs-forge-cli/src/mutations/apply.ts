@@ -6,7 +6,10 @@ import {
   loadClaimsMap,
   resolveClaim,
 } from '../claims/claimsRepo.js';
-import { deterministicPath } from '../claims/deterministicPath.js';
+import {
+  assertExplicitPath,
+  deterministicPath,
+} from '../claims/deterministicPath.js';
 import { serializeClaim } from '../claims/keyOrdering.js';
 import {
   parseStateRepos,
@@ -167,6 +170,10 @@ export async function runClaimApply(
       writeDiagnostic,
     } = options;
     const output = serializeClaim(claim);
+
+    // `--path` is the user's own input: reject a bad one before the dry run
+    // describes anything or a network call is made.
+    if (path !== undefined) assertExplicitPath(kind, name, path);
 
     if (!commit) {
       writeOutput(output);

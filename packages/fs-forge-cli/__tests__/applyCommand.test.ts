@@ -308,6 +308,36 @@ describe('fs-forge apply', () => {
     expect(api.dispatched).toEqual([]);
   });
 
+  it('rejects a malformed --path on a dry run with no org', async () => {
+    const api = mockClient();
+
+    const { error } = await run(['-f', DOMAIN_FILE, '--path', '/etc/passwd']);
+
+    expect(error?.message).toBe('--path must be a normalized claims/ path');
+    expect(MockCreateGitHubApi).not.toHaveBeenCalled();
+    expect(api.calls).toEqual([]);
+  });
+
+  it('rejects a malformed --path before any GitHub API call', async () => {
+    const api = mockClient();
+
+    const { error } = await run([
+      '-f',
+      SECRETS_FILE,
+      '--path',
+      '/etc/passwd',
+      '--org',
+      'my-org',
+      '--commit',
+    ]);
+
+    expect(error?.message).toBe(
+      '--path must be a normalized claims/ path ending in my-secret.yaml',
+    );
+    expect(MockCreateGitHubApi).not.toHaveBeenCalled();
+    expect(api.calls).toEqual([]);
+  });
+
   it('rejects a --path that differs from the existing claim path', async () => {    const api = mockClient();
 
     const { error } = await run([
