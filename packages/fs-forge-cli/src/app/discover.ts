@@ -3,7 +3,7 @@ import { readServiceFacts } from './serviceFacts.js';
 
 import type { DotFirestartrFacts } from './dotFirestartr.js';
 import type { ServiceFacts } from './serviceFacts.js';
-import type { GitHubApi } from '../github/api.js';
+import type { GitHubApi, RepoRef } from '../github/api.js';
 import type { FeatureSource } from '../utils/featureSource.js';
 
 export interface AppDiscoverResult {
@@ -17,7 +17,7 @@ export interface AppDiscoverResult {
 export interface DiscoverAppOptions {
   api: GitHubApi;
   org: string;
-  claimsRepoName: string;
+  claimsRef: RepoRef;
   app: string;
   service?: string;
   featureSource?: FeatureSource;
@@ -71,7 +71,7 @@ function collectCandidateEnvs(dotFirestartr: DotFirestartrFacts): string[] {
 export async function discoverApp(
   options: DiscoverAppOptions,
 ): Promise<AppDiscoverResult> {
-  const { api, org, claimsRepoName, app, featureSource } = options;
+  const { api, org, claimsRef, app, featureSource } = options;
 
   const dotFirestartr = await readDotFirestartr(api, org, app);
 
@@ -89,7 +89,7 @@ export async function discoverApp(
 
   const serviceFacts = await readServiceFacts(api, {
     org,
-    claimsRepoName,
+    claimsRef,
     service,
     serviceRepoOwner,
     appServices,

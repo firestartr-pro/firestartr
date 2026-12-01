@@ -79,7 +79,7 @@ function makeContext(
 ): ResolvedPlanContext {
   return {
     org: 'acme',
-    claimsRepoName: 'claims',
+    claimsRef: { owner: 'acme', repo: 'claims' },
     inputs: {
       org: 'acme',
       app: 'payments',

@@ -42,7 +42,7 @@ function checkClaimName(context: ResolvedPlanContext): PlanCheck {
     return {
       id: 'claim-name',
       status: 'pass',
-      message: `ComponentClaim "${claimName}" is available in ${context.org}/${context.claimsRepoName}.`,
+      message: `ComponentClaim "${claimName}" is available in ${context.claimsRef.owner}/${context.claimsRef.repo}.`,
     };
   }
   if (context.existingStateAppClaim?.isStateRepoClaim) {
@@ -55,7 +55,7 @@ function checkClaimName(context: ResolvedPlanContext): PlanCheck {
   return {
     id: 'claim-name',
     status: 'fail',
-    message: `ComponentClaim "${claimName}" already exists in ${context.org}/${context.claimsRepoName} but is not a state_repo_apps claim.`,
+    message: `ComponentClaim "${claimName}" already exists in ${context.claimsRef.owner}/${context.claimsRef.repo} but is not a state_repo_apps claim.`,
     checklist: [
       `Choose a different app name or convert "${claimName}" into a state_repo_apps ComponentClaim.`,
     ],

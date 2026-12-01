@@ -137,7 +137,7 @@ describe('discoverApp', () => {
     const result = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'example-store',
       service: 'store',
     });
@@ -238,7 +238,7 @@ describe('discoverApp', () => {
     const result = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'store',
     });
 
@@ -264,7 +264,7 @@ describe('discoverApp', () => {
     const result = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'new-app',
       service: 'svc-a',
     });
@@ -292,7 +292,7 @@ describe('discoverApp', () => {
       discoverApp({
         api,
         org: ORG,
-        claimsRepoName: CLAIMS_REPO,
+        claimsRef: { owner: ORG, repo: CLAIMS_REPO },
         app: 'missing-app',
       }),
     ).rejects.toThrow(/Cannot infer --service/);
@@ -300,7 +300,7 @@ describe('discoverApp', () => {
     const missingServiceClaim = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'missing-app',
       service: 'ghost-svc',
     }).catch((error: unknown) => error);
@@ -344,7 +344,7 @@ describe('discoverApp', () => {
       discoverApp({
         api,
         org: ORG,
-        claimsRepoName: CLAIMS_REPO,
+        claimsRef: { owner: ORG, repo: CLAIMS_REPO },
         app: 'example-store',
       }),
     ).rejects.toThrow(/lists multiple services/);
@@ -352,7 +352,7 @@ describe('discoverApp', () => {
     const result = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'example-store',
       service: 'store',
     });
@@ -393,7 +393,7 @@ describe('discoverApp', () => {
     const result = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'broken',
       service: 'store',
     });
@@ -461,7 +461,7 @@ describe('discoverApp', () => {
     const result = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'store',
       service: 'store',
     });
@@ -507,7 +507,7 @@ describe('discoverApp', () => {
     const pkgResult = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'a',
       service: 'svc-pkg',
       featureSource,
@@ -520,7 +520,7 @@ describe('discoverApp', () => {
     const elixirResult = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'a',
       service: 'svc-elixir',
       featureSource,
@@ -534,7 +534,7 @@ describe('discoverApp', () => {
     const csharpResult = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'a',
       service: 'svc-csharp',
       featureSource,
@@ -599,7 +599,7 @@ describe('discoverApp', () => {
     const precResult = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'a',
       service: 'precedence',
       featureSource,
@@ -614,7 +614,7 @@ describe('discoverApp', () => {
     const defResult = await discoverApp({
       api,
       org: ORG,
-      claimsRepoName: CLAIMS_REPO,
+      claimsRef: { owner: ORG, repo: CLAIMS_REPO },
       app: 'a',
       service: 'defaults',
       featureSource,

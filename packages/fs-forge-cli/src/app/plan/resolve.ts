@@ -43,7 +43,7 @@ export interface ResolvePlanOptions {
   org?: string;
   /** Override GitHub org plan detection (`--org-plan`). */
   orgPlan?: 'free' | 'paid';
-  claimsRepoName?: string;
+  claimsRef?: RepoRef;
 }
 
 function parseMajorVersion(version: string, featureName: string): number {
@@ -319,8 +319,11 @@ export async function resolvePlanContext(
       'Organization is required: pass --org or set "org" in the inputs file.',
     );
   }
-  const claimsRepoName = options.claimsRepoName ?? 'claims';
-  const cRepo = claimsRepo(api, org, claimsRepoName);
+  const claimsRef: RepoRef = options.claimsRef ?? {
+    owner: org,
+    repo: 'claims',
+  };
+  const cRepo = claimsRepo(api, claimsRef.owner, claimsRef.repo);
 
   const { owner: serviceRepoOwner, name: serviceRepoName } = parseRepoSlug(
     inputs.service.repo,
@@ -343,11 +346,11 @@ export async function resolvePlanContext(
     existingArgocd,
     existingStateAppResult,
   ] = await Promise.all([
-    api.getDefaultBranch({ owner: org, repo: claimsRepoName }),
+    api.getDefaultBranch(claimsRef),
     loadClaimsMap(cRepo).catch((error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(
-        `Invalid claims-map.json in ${org}/${claimsRepoName} (claims-map.json): ${detail}`,
+        `Invalid claims-map.json in ${claimsRef.owner}/${claimsRef.repo} (claims-map.json): ${detail}`,
       );
     }),
     featureSource.readFeatureIndex(),
@@ -363,13 +366,13 @@ export async function resolvePlanContext(
   const serviceClaimRef = `ComponentClaim-${serviceRepoName}`;
   if (!claimExists(claimsMap, 'ComponentClaim', serviceRepoName)) {
     throw new Error(
-      `Service ComponentClaim "${serviceRepoName}" not found in ${org}/${claimsRepoName}.`,
+      `Service ComponentClaim "${serviceRepoName}" not found in ${claimsRef.owner}/${claimsRef.repo}.`,
     );
   }
   const serviceClaim = await resolveClaim(cRepo, claimsMap, serviceClaimRef);
   const serviceClaimDefaults = parseServiceClaimDefaults(
     serviceClaim.content,
-    `${org}/${claimsRepoName}`,
+    `${claimsRef.owner}/${claimsRef.repo}`,
     serviceClaim.filePath,
   );
 
@@ -438,7 +441,7 @@ export async function resolvePlanContext(
 
   return {
     org,
-    claimsRepoName,
+    claimsRef,
     inputs,
     orgPlan,
     claimsMap,

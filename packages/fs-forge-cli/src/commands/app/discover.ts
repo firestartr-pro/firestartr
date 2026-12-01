@@ -60,7 +60,7 @@ export default class AppDiscover extends Command {
       {
         api: createGitHubApi(),
         org,
-        claimsRepoName: claimsTarget.repo,
+        claimsRef: claimsTarget,
         app: flags.app,
         service: flags.service,
         featureSource: createFeatureSource(DEFAULT_FEATURE_SOURCE),

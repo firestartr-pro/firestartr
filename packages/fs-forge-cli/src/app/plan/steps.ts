@@ -122,7 +122,7 @@ export function buildPlanSteps(result: AppPlanResult): PlanStep[] {
     const name = isServiceClaim ? context.serviceRepoName : `app-${app}`;
     const hydrate = KIND_REGISTRY[kind]?.catalogOnly !== true;
     return buildRepoEntry({
-      repo: `${org}/${context.claimsRepoName}`,
+      repo: `${context.claimsRef.owner}/${context.claimsRef.repo}`,
       baseBranch: defaultBranches.claims,
       headBranch: claimBranchName(kind, name),
       files: [file],

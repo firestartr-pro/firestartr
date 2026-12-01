@@ -114,7 +114,11 @@ export async function applyApp(
   } else {
     const step1Repos: ApplyRepoResult[] = [];
     steps.push({ step: 1, repos: step1Repos });
-    const claimsRepoObj = claimsRepo(api, org, plan.context.claimsRepoName);
+    const claimsRepoObj = claimsRepo(
+      api,
+      plan.context.claimsRef.owner,
+      plan.context.claimsRef.repo,
+    );
     const app = plan.context.inputs.app;
     const step1Deadline = now() + timeoutMs;
     let step1TimedOut: { reason: string } | undefined;

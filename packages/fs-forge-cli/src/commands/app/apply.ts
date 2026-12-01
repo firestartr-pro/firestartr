@@ -162,7 +162,7 @@ export default class AppApply extends Command {
         inputs: loaded.inputs,
         org: loaded.org,
         orgPlan: flags['org-plan'] as 'free' | 'paid' | undefined,
-        claimsRepoName: loaded.claimsRepoName,
+        claimsRef: loaded.claimsRef,
         schemaDirs: loaded.schemaDirs,
       });
     } catch (error) {

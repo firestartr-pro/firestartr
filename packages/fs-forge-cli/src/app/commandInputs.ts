@@ -9,6 +9,7 @@ import {
 import { claimSchemasDir } from '../schema/claimSchemas.js';
 import { dotFirestartrSchemasDir } from '../schema/dotFirestartrSchemas.js';
 
+import type { RepoRef } from '../github/api.js';
 import type { PlanSchemaDirs } from './plan/index.js';
 
 export interface LoadAppCommandInputsOptions {
@@ -22,7 +23,7 @@ export interface LoadAppCommandInputsOptions {
 export interface LoadedAppCommandInputs {
   inputs: AppInputs;
   org: string;
-  claimsRepoName: string;
+  claimsRef: RepoRef;
   schemaDirs: PlanSchemaDirs;
 }
 
@@ -57,12 +58,10 @@ export async function loadAppCommandInputs(
     );
   }
 
-  const claimsTarget = resolveClaimsRepository(org, options.claimsRepo);
-
   return {
     inputs,
     org,
-    claimsRepoName: claimsTarget.repo,
+    claimsRef: resolveClaimsRepository(org, options.claimsRepo),
     schemaDirs: {
       claimSchemasDir: claimSchemasDir(options.configRoot),
       dotFirestartrSchemasDir: dotFirestartrSchemasDir(options.configRoot),

@@ -84,7 +84,7 @@ export async function renderPlanFiles(
           path: context.existingStateAppClaim.path,
           outcome: {
             kind: 'conflict',
-            reason: `ComponentClaim "app-${inputs.app}" already exists in ${context.org}/${context.claimsRepoName} but is not a state_repo_apps claim.`,
+            reason: `ComponentClaim "app-${inputs.app}" already exists in ${context.claimsRef.owner}/${context.claimsRef.repo} but is not a state_repo_apps claim.`,
           },
         }
       : await renderStateAppClaim({

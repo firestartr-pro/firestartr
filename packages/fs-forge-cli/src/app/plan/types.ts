@@ -1,4 +1,4 @@
-import type { OrgPlan } from '../../github/api.js';
+import type { OrgPlan, RepoRef } from '../../github/api.js';
 import type { AppInputs } from '../../schema/appInputs.js';
 import type { ClaimsMap } from '../../claims/claimsMap.js';
 import type { DotFirestartrFacts } from '../dotFirestartr.js';
@@ -48,7 +48,7 @@ export interface PlanTargetRepo {
 
 export interface ResolvedPlanContext {
   org: string;
-  claimsRepoName: string;
+  claimsRef: RepoRef;
   inputs: AppInputs;
   orgPlan: OrgPlan;
   claimsMap: ClaimsMap;

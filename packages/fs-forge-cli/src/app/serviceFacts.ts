@@ -10,7 +10,7 @@ import { getFeatureReferences } from '../utils/features.js';
 import { isRecord } from '../utils/isRecord.js';
 import { AppError } from './errors.js';
 
-import type { GitHubApi } from '../github/api.js';
+import type { GitHubApi, RepoRef } from '../github/api.js';
 import type { AppTrack } from '../schema/appInputs.js';
 import type { FeatureReference } from '../utils/features.js';
 import type { FeatureSource } from '../utils/featureSource.js';
@@ -276,7 +276,7 @@ export async function readServiceFacts(
   api: GitHubApi,
   options: {
     org: string;
-    claimsRepoName: string;
+    claimsRef: RepoRef;
     service: string;
     serviceRepoOwner?: string;
     appServices: string[];
@@ -286,7 +286,7 @@ export async function readServiceFacts(
 ): Promise<ServiceFacts> {
   const {
     org,
-    claimsRepoName,
+    claimsRef,
     service,
     serviceRepoOwner,
     appServices,
@@ -294,7 +294,7 @@ export async function readServiceFacts(
     featureSource,
   } = options;
 
-  const repo = claimsRepo(api, org, claimsRepoName);
+  const repo = claimsRepo(api, claimsRef.owner, claimsRef.repo);
   const map = await loadClaimsMap(repo);
 
   const primaryRef = `ComponentClaim-${service}`;
