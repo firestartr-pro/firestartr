@@ -1,5 +1,6 @@
 import { claimsRepo, isBranchAlreadyExists } from '../../claims/claimsRepo.js';
 import { WetPrTimeoutError } from '../../claims/wetPrChecks.js';
+import { parseStateRepos } from '../../context/resolve.js';
 import { withAuditTrail } from '../../mutations/auditIssue.js';
 import { publishClaimAndWait } from '../../mutations/publish.js';
 import { DispatchTimeoutError } from '../../utils/waitForDispatch.js';
@@ -94,10 +95,7 @@ export async function applyApp(
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? defaultSleep;
   const org = plan.context.org;
-  const stateRepos = options.stateRepos ?? [
-    `${org}/state-github`,
-    `${org}/state-infra`,
-  ];
+  const stateRepos = options.stateRepos ?? parseStateRepos(undefined, org);
 
   const steps: ApplyStepResult[] = [];
   let auditIssue: ApplyPrRef | undefined;
