@@ -67,6 +67,9 @@ export async function watchWetPrChecks(
   watch: WetPrCheckWatch,
   diagnostic: (line: string) => void,
 ): Promise<void> {
+  const now = watch.now ?? Date.now;
+  const deadline =
+    watch.timeoutMs !== undefined ? now() + watch.timeoutMs : undefined;
   const targets = new Map<string, LastStatePrRedirect>();
   for (const repo of watch.stateRepos) {
     const wetPr = await findWetPr(
@@ -97,10 +100,6 @@ export async function watchWetPrChecks(
     diagnostic('No wet PR found for this claim; skipping check watch.\n');
     return;
   }
-
-  const now = watch.now ?? Date.now;
-  const deadline =
-    watch.timeoutMs !== undefined ? now() + watch.timeoutMs : undefined;
 
   for (const target of targets.values()) {
     diagnostic(`Watching wet PR ${target.repo}#${target.number}...\n`);
