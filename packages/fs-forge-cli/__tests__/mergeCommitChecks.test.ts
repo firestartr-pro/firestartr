@@ -46,24 +46,31 @@ function checkApi(
   return createOctokitApi(octokit);
 }
 
-const WET_CR_YAML = [
-  'kind: FirestartrTerraformWorkspace',
-  'metadata:',
-  '  name: workspace',
-  '  annotations:',
-  '    firestartr.dev/claim-ref: ComponentClaim/example',
-  '    firestartr.dev/last-state-pr: state-infra#7',
-].join('\n');
+const wetCrYaml = (name: string) =>
+  [
+    'kind: FirestartrTerraformWorkspace',
+    'metadata:',
+    `  name: ${name}`,
+    '  annotations:',
+    '    firestartr.dev/claim-ref: ComponentClaim/example',
+    '    firestartr.dev/last-state-pr: state-infra#7',
+  ].join('\n');
 
-/** A wet PR (`state-infra#7`) found through its CR's last-state-pr annotation. */
+/**
+ * A wet PR (`state-infra#7`) found through the last-state-pr annotation of
+ * `crCount` archived CRs that all point at it.
+ */
 async function wetPrWatch(options: {
+  crCount?: number;
   merged?: boolean;
   headChecks?: ApiCheck[];
   mergeChecks?: ApiCheck[];
 }) {
-  const { merged = false, headChecks = [HEAD_CHECK], mergeChecks = headChecks } = options;
+  const { crCount = 1, merged = false, headChecks = [HEAD_CHECK], mergeChecks = headChecks } = options;
   const archive = new MemoryGitHubApi();
-  archive.setFile(REF, 'cr.yaml', WET_CR_YAML);
+  for (let index = 0; index < crCount; index++) {
+    archive.setFile(REF, `cr-${index}.yaml`, wetCrYaml(`workspace-${index}`));
+  }
   const tarball = await archive.downloadTarball(REF, 'main');
   const pullsGet = jest.fn(async () => ({
     data: {
@@ -102,7 +109,7 @@ async function wetPrWatch(options: {
 
 describe('wet PR checks on head and merge commits', () => {
   it('fetches PR details only once when five archived CRs share a wait target', async () => {
-    const { watch, diagnostic, pullsGet, octokit } = await wetPrWatch({});
+    const { watch, diagnostic, pullsGet, octokit } = await wetPrWatch({ crCount: 5 });
 
     await watch();
 
@@ -235,6 +242,24 @@ describe('wet PR watch after the provision workflow merged the wet PR', () => {
     expect(diagnostic).toHaveBeenLastCalledWith('All checks passed ✓\n');
   });
 
+  it('fails as soon as one apply of several failed, while another still runs', async () => {
+    const { watch } = await wetPrWatch({
+      merged: true,
+      mergeChecks: [{ ...APPLY_OK, name: 'a - apply' }, { ...FAILED_APPLY, name: 'b - apply' }, { ...APPLY_RUNNING, name: 'c - apply' }],
+    });
+
+    await expect(watch()).rejects.toThrow('Wet PR checks failed: failure');
+  });
+
+  it('settles when every apply of a wet PR with several resources completed', async () => {
+    const { watch } = await wetPrWatch({
+      merged: true,
+      mergeChecks: [{ ...APPLY_OK, name: 'a - apply' }, { ...APPLY_OK, name: 'b - apply' }, SYNTH_RUNNING],
+    });
+
+    await expect(watch()).resolves.toBeUndefined();
+  });
+
   it('settles when the apply concluded skipped', async () => {
     const { watch } = await wetPrWatch({
       merged: true,
@@ -265,29 +290,30 @@ describe('wet PR watch after the provision workflow merged the wet PR', () => {
       await run.watching;
     });
 
-    it('judges a merged PR by its completed runs when the time is up', async () => {
+    it('times out when a merged PR never confirms its apply', async () => {
       const run = await startWatching({ merged: true, mergeChecks: [SYNTH_RUNNING] });
 
       await jest.advanceTimersByTimeAsync(31 * 60 * 1000);
       await run.watching;
 
-      expect(run.outcome()).toBe('passed');
+      expect(run.outcome()).toBe('Wet PR checks failed: timeout');
       expect(run.diagnostic).toHaveBeenCalledWith(
-        'example/state-infra#7 is merged but 1 check run(s) did not finish in time (synth); judging it by the 1 that completed\n',
+        'example/state-infra#7 is merged but its apply is not confirmed: 1 check run(s) did not finish in time (synth)\n',
       );
     });
 
-    it('does not pass a merged PR that has no completed run at all', async () => {
+    it('waits for every apply of a wet PR with several resources', async () => {
       const run = await startWatching({
         merged: true,
-        headChecks: [{ ...SYNTH_RUNNING, name: 'plan' }],
-        mergeChecks: [SYNTH_RUNNING],
+        mergeChecks: [{ ...APPLY_OK, name: 'a - apply' }, { ...APPLY_RUNNING, name: 'b - apply' }, SYNTH_RUNNING],
       });
 
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      expect(run.outcome()).toBe('pending');
       await jest.advanceTimersByTimeAsync(31 * 60 * 1000);
       await run.watching;
-
-      expect(run.outcome()).toBe('Wet PR checks failed: no_checks');
+      expect(run.outcome()).toBe('Wet PR checks failed: timeout');
     });
 
     it('keeps waiting while the PR is open, even if the apply succeeded', async () => {

@@ -48,9 +48,9 @@ export interface WatchCheckOptions {
   /**
    * Return true to decide now from the runs that already completed: the
    * result's `checkRuns` then leave the unfinished ones out. Asked after
-   * `onPoll`, with the same arguments.
+   * `onPoll`, and once more at the deadline.
    */
-  settleWhen?: (checkRuns: CheckRunSummary[], timedOut: boolean) => boolean;
+  settleWhen?: (checkRuns: CheckRunSummary[]) => boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
@@ -77,7 +77,7 @@ export async function watchCheckRuns(
     }
 
     await options.onPoll?.(checkRuns, false);
-    if (options.settleWhen?.(checkRuns, false)) {
+    if (options.settleWhen?.(checkRuns)) {
       return aggregateResults(checkRuns.filter(isCompleted));
     }
 
@@ -86,7 +86,7 @@ export async function watchCheckRuns(
 
   const checkRuns = await api.listCheckRunsForPullRequest(ref, prNumber);
   await options.onPoll?.(checkRuns, true);
-  if (options.settleWhen?.(checkRuns, true)) {
+  if (options.settleWhen?.(checkRuns)) {
     return aggregateResults(checkRuns.filter(isCompleted));
   }
   const aggregated = aggregateResults(checkRuns);
@@ -104,19 +104,19 @@ const APPLY_CHECK = /\bapply\b/i;
 
 /**
  * Whether the completed runs of a merged PR already give a verdict: one of them
- * is a failure, or the apply succeeded. Slower runs after the apply (for
- * example `synth`) then change nothing the user needs to wait for. A PR with no
- * completed run has no verdict yet.
+ * is a failure, or every apply run has completed (and, the first case being
+ * ruled out, none failed). Slower runs after the apply (for example
+ * `synth`) then change nothing the user needs to wait for. A wet PR can hold
+ * several resources, each with its own apply, so one finished apply is not
+ * enough while another is still running. A PR with no completed run, or with
+ * no apply registered yet, has no verdict.
  */
 export function isSettledAfterMerge(checkRuns: CheckRunSummary[]): boolean {
   const completed = checkRuns.filter(isCompleted);
   if (completed.length === 0) return false;
   if (aggregateResults(completed).overallConclusion !== 'success') return true;
-  return completed.some(
-    (cr) =>
-      APPLY_CHECK.test(cr.name) &&
-      aggregateResults([cr]).overallConclusion === 'success',
-  );
+  const applies = checkRuns.filter((cr) => APPLY_CHECK.test(cr.name));
+  return applies.length > 0 && applies.every(isCompleted);
 }
 
 export async function pointInTimeCheck(

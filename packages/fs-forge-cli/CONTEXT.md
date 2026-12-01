@@ -350,8 +350,8 @@ when `--commit` is given (`--no-wait-for-checks` skips it).
 
 **Settled wet PR**:
 A merged wet PR whose completed check runs already give a verdict: one failed,
-or the apply succeeded. The `--commit` watch stops waiting for the remaining
-runs and judges the PR by the completed ones. See ADR 0011.
+or every apply run completed. The `--commit` watch stops waiting for the
+remaining runs and judges the PR by the completed ones. See ADR 0011.
 
 **Last-state-pr annotation**:
 A YAML annotation (`firestartr.dev/last-state-pr: <repo>#<number>`) on

@@ -22,9 +22,8 @@ function progressLine(
   const names = pending.map((cr) => cr.name).join(', ');
   if (timedOut && merged) {
     return (
-      `${label} is merged but ${pending.length} check run(s) did not finish ` +
-      `in time (${names}); judging it by the ${checkRuns.length - pending.length} ` +
-      'that completed\n'
+      `${label} is merged but its apply is not confirmed: ` +
+      `${pending.length} check run(s) did not finish in time (${names})\n`
     );
   }
   return (
@@ -83,7 +82,7 @@ export async function watchWetPrChecks(
     const label = `${target.repo}#${target.number}`;
     // The provision workflow stops once it merges the wet PR; the operator
     // reconciles afterwards. A merged PR whose completed runs already give a
-    // verdict (or that ran out of time) is judged by those runs alone.
+    // verdict is judged by those runs alone; without one it times out.
     let merged = false;
     const result = await watchCheckRuns(api, targetRef, target.number, {
       waitForRegistration: true,
@@ -93,8 +92,7 @@ export async function watchWetPrChecks(
         }
         diagnostic(progressLine(label, merged, checkRuns, timedOut));
       },
-      settleWhen: (checkRuns, timedOut) =>
-        merged && (timedOut || isSettledAfterMerge(checkRuns)),
+      settleWhen: (checkRuns) => merged && isSettledAfterMerge(checkRuns),
     });
     if (result.overallConclusion !== 'success') {
       throw new Error(`Wet PR checks failed: ${result.overallConclusion}`);

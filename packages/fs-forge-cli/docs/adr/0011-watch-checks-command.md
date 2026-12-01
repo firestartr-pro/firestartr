@@ -23,8 +23,9 @@ the apply (for example `synth`) outlived the timeout.
 
 For the `--commit` post-provision watch only (`watchWetPrChecks`), once the PR is
 merged the watch stops as soon as the completed runs give a verdict: a completed
-failure, or a successful `apply`. If the timeout is reached on a merged PR, the
-PR is judged by the runs that completed and a line names the ones that did not.
-A merged PR with no completed run still fails (`no_checks`). An open PR keeps the
-rule above: every run must complete. The standalone `watch-checks` command is
-unchanged.
+failure, or every `apply` run completed (a wet PR can hold several resources,
+each with its own apply). Without a verdict, such as an apply that is still
+running or never registered, the watch still ends in `timeout`: the change is not
+reported as applied without evidence, and a line says the apply is not
+confirmed. An open PR keeps the rule above: every run must complete. The
+standalone `watch-checks` command is unchanged.
