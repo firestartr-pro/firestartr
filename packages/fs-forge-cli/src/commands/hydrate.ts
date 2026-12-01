@@ -104,6 +104,7 @@ export default class Hydrate extends Command {
         claimType: kind,
         claimName: name,
         label: 'Hydrating',
+        action: 'Hydrate',
       });
     } catch (error) {
       this.error(error instanceof Error ? error.message : String(error));
