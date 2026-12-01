@@ -284,6 +284,56 @@ describe('discoverApp', () => {
     expect(result.serviceFacts.tracks).toEqual({});
   });
 
+  it('reads a claims repo owned by another org and probes the Service repo named by the claim', async () => {
+    const api = new MemoryGitHubApi();
+    const claimsRef = { owner: 'shared', repo: 'claims-fork' };
+    api.addRepo(claimsRef);
+    api.setDefaultBranch(claimsRef, 'main');
+    api.setFile(
+      claimsRef,
+      'claims-map.json',
+      JSON.stringify({
+        headers: { sha: 'map-sha' },
+        claims: {
+          'ComponentClaim-svc-b': { filePath: 'components/svc-b.yaml' },
+        },
+      }),
+    );
+    api.setFile(
+      claimsRef,
+      'claims/components/svc-b.yaml',
+      [
+        'name: svc-b',
+        'kind: ComponentClaim',
+        'owner: team-b',
+        'system: sys-b',
+        'providers:',
+        '  github:',
+        '    name: svc-b',
+        '    org: example-org',
+      ].join('\n'),
+    );
+    api.setFile(
+      { owner: 'example-org', repo: 'svc-b' },
+      'release-please-config.json',
+      JSON.stringify({ 'release-type': 'python' }),
+    );
+
+    const result = await discoverApp({
+      api,
+      org: ORG,
+      claimsRef,
+      app: 'new-app',
+      service: 'svc-b',
+    });
+
+    expect(result.serviceFacts.owner).toBe('team-b');
+    expect(result.serviceFacts.releaseType).toEqual({
+      value: 'python',
+      source: 'release-please-config',
+    });
+  });
+
   it('throws when --service cannot be inferred or when Service claim is missing', async () => {
     const api = new MemoryGitHubApi();
     seedClaimsMap(api, {});

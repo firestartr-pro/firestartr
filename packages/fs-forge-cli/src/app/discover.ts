@@ -84,7 +84,7 @@ export async function discoverApp(
     : undefined;
   const serviceRepoOwner = matchingEntry
     ? parseRepoSlug(matchingEntry.repo, org).owner
-    : org;
+    : undefined;
   const candidateEnvs = collectCandidateEnvs(dotFirestartr);
 
   const serviceFacts = await readServiceFacts(api, {

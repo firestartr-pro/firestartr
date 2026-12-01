@@ -67,6 +67,7 @@ const FALLBACK_TRACK_FILTERS = {
 function parseClaimOwnerSystem(content: string): {
   owner?: string;
   system?: string;
+  githubOrg?: string;
   features: FeatureReference[];
 } {
   const parsed: unknown = YAML.parse(content);
@@ -80,8 +81,17 @@ function parseClaimOwnerSystem(content: string): {
   return {
     ...(typeof parsed.owner === 'string' ? { owner: parsed.owner } : {}),
     ...(typeof parsed.system === 'string' ? { system: parsed.system } : {}),
+    ...githubOrgOf(parsed),
     features,
   };
+}
+
+/** Reads `providers.github.org`: the org that owns the Service repository. */
+function githubOrgOf(claim: Record<string, unknown>): { githubOrg?: string } {
+  const providers = isRecord(claim.providers) ? claim.providers : undefined;
+  const github =
+    providers && isRecord(providers.github) ? providers.github : undefined;
+  return typeof github?.org === 'string' ? { githubOrg: github.org } : {};
 }
 
 function findFeatureArgs(
@@ -332,7 +342,12 @@ export async function readServiceFacts(
   );
 
   const [releaseType, tracks] = await Promise.all([
-    resolveReleaseType(api, serviceRepoOwner ?? org, service, featureSource),
+    resolveReleaseType(
+      api,
+      serviceRepoOwner ?? primary.githubOrg ?? org,
+      service,
+      featureSource,
+    ),
     resolveTracks(primary.features, candidateEnvs, featureSource),
   ]);
 
