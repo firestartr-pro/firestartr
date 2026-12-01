@@ -158,6 +158,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # The PR targets the default branch: regenerate from it, not from the
+          # release tag or dispatch ref. VERSION already identifies the schemas.
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -192,10 +196,19 @@ jobs:
           npm run build
           npx oclif manifest
 
+      # A PR opened with GITHUB_TOKEN does not trigger pr_verify.yaml, so the
+      # lockfile, lint and unit-test checks would never run on it.
+      - uses: actions/create-github-app-token@v3
+        id: generate-token
+        with:
+          app-id: ${{ vars.FS_STATE_APP_ID }}
+          private-key: ${{ secrets.FS_STATE_PEM_FILE }}
+          owner: ${{ github.repository_owner }}
+
       - name: Create Pull Request
         uses: peter-evans/create-pull-request@c0f553fe549906ede9cf27b5156039d195d2ece0 # v8.1.0
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ steps.generate-token.outputs.token }}
           commit-message: "fix(deps): bump claims schemas in fs-forge-cli to ${{ env.VERSION }}"
           branch: "feat/bump-fs-forge-cli-claims-schemas-to-${{ env.VERSION }}"
           base: ${{ github.event.repository.default_branch }}
