@@ -6,10 +6,7 @@ import {
   loadClaimsMap,
   resolveClaim,
 } from '../claims/claimsRepo.js';
-import {
-  assertExplicitPath,
-  deterministicPath,
-} from '../claims/deterministicPath.js';
+import { deterministicPath } from '../claims/deterministicPath.js';
 import { serializeClaim } from '../claims/keyOrdering.js';
 import {
   parseStateRepos,
@@ -18,7 +15,7 @@ import {
 import { createGitHubApi } from '../github/index.js';
 import { withAuditTrail } from './auditIssue.js';
 import { publishClaimAndWait } from './publish.js';
-import { requireOrg } from './support.js';
+import { assertClaimIdentity, parseClaimYaml, requireOrg } from './support.js';
 
 import type { ResolvedClaim } from '../claims/claimsMap.js';
 import type { ClaimsRepo } from '../claims/claimsRepo.js';
@@ -85,7 +82,11 @@ async function findExistingClaim(
 ): Promise<ResolvedClaim | undefined> {
   const map = await loadClaimsMap(repo);
   if (!claimExists(map, kind, name)) return undefined;
-  return resolveClaim(repo, map, `${kind}-${name}`);
+  const existing = await resolveClaim(repo, map, `${kind}-${name}`);
+  // A stale map can point the name at a file that now holds another claim;
+  // publishing there would overwrite that claim under its own sha.
+  assertClaimIdentity(parseClaimYaml(existing.content), kind, name);
+  return existing;
 }
 
 /**
@@ -170,10 +171,6 @@ export async function runClaimApply(
       writeDiagnostic,
     } = options;
     const output = serializeClaim(claim);
-
-    // `--path` is the user's own input: reject a bad one before the dry run
-    // describes anything or a network call is made.
-    if (path !== undefined) assertExplicitPath(kind, name, path);
 
     if (!commit) {
       writeOutput(output);

@@ -8,7 +8,8 @@ import {
 } from '@jest/globals';
 import { Command } from '@oclif/core';
 import { captureOutput } from '@oclif/test';
-import { readFileSync } from 'fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import YAML from 'yaml';
 
@@ -395,6 +396,55 @@ describe('fs-forge apply', () => {
         sha: 'claim-sha',
       }),
     );
+  });
+
+  it('rejects a claims map entry whose file holds another claim', async () => {
+    const api = mockClient();
+    // The map points this name at a file whose claim was renamed: committing
+    // would overwrite the renamed claim under its own sha.
+    api.setFile(
+      { owner: 'my-org', repo: 'claims' },
+      'claims/components/my-component.yaml',
+      COMPONENT_YAML.replace('name: my-component', 'name: renamed'),
+      'renamed-sha',
+    );
+
+    const { error } = await run([
+      '-f',
+      COMPONENT_FILE,
+      '--org',
+      'my-org',
+      '--commit',
+    ]);
+
+    expect(error?.message).toBe(
+      'Resolved claim identity does not match ComponentClaim-my-component',
+    );
+    expect(api.committed).toEqual([]);
+  });
+
+  it('rejects a malformed --path before resolving Feature schemas', async () => {
+    const cache = mkdtempSync(join(tmpdir(), 'fs-forge-features-'));
+    process.env.FS_FORGE_FEATURE_CACHE_DIR = cache;
+    try {
+      const { error } = await run([
+        '-f',
+        BAD_FEATURE_ARGS_FILE,
+        '--path',
+        '/etc/passwd',
+        '--source',
+        FEATURE_SOURCE,
+        '--refresh',
+        '--org',
+        'my-org',
+      ]);
+
+      expect(error?.message).toBe('--path must be a normalized claims/ path');
+      expect(readdirSync(cache)).toEqual([]);
+    } finally {
+      delete process.env.FS_FORGE_FEATURE_CACHE_DIR;
+      rmSync(cache, { recursive: true, force: true });
+    }
   });
 
   it('rejects a claim kind the registry does not know', async () => {

@@ -1,5 +1,6 @@
 import { Command, Flags } from '@oclif/core';
 
+import { assertExplicitPath } from '../claims/deterministicPath.js';
 import { isClaimKind } from '../claims/kindRegistry.js';
 import { parseStateRepos } from '../context/resolve.js';
 import { runClaimApply } from '../mutations/apply.js';
@@ -67,6 +68,12 @@ export default class Apply extends Command {
     const name = claim.name;
     if (typeof name !== 'string' || name.length === 0) {
       this.error('Claim is missing the required "name" field');
+    }
+
+    // `--path` is the user's own input: reject a bad one before validating,
+    // which may resolve Feature schemas over the network.
+    if (flags.path !== undefined) {
+      assertExplicitPath(kind, name, flags.path);
     }
 
     const validator = createClaimValidator({
