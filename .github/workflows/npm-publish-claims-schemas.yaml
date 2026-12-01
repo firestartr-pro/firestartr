@@ -17,6 +17,8 @@ jobs:
   publish-npm:
     # Component releases (e.g. fs-forge-cli-v*) are not schema releases:
     # skip them so their tags don't reach the semver validation below.
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     if: ${{ github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'schemas-v') }}
     runs-on: ubuntu-24.04
 
@@ -138,6 +140,70 @@ jobs:
         # npm >=11.5.1 supports OIDC-based authentication from GitHub Actions when
         # the workflow has permissions: id-token: write and npm is up-to-date.
         npm publish --registry https://registry.npmjs.org --access public --tag $(echo "${{ steps.version.outputs.version }}" | grep -q '-' && echo "prerelease" || echo "latest")
+
+  # Bumps the claims schemas that fs-forge-cli consumes to the version just
+  # published. It is a separate job and PR so that a schema change that needs
+  # manual work (claimOverlay.ts) does not block anything else.
+  bump-fs-forge-cli-claims-schemas:
+    needs: publish-npm
+    # Prereleases are filtered on the normalized version, not on the tag.
+    if: ${{ !contains(needs.publish-npm.outputs.version, '-') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      PACKAGE: "@firestartr/firestartr-claims_schemas"
+      VERSION: ${{ needs.publish-npm.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          cache: "npm"
+          cache-dependency-path: "package-lock.json"
+
+      - name: Install npm
+        run: npm install -g "$(node -p "require('./package.json').packageManager")"
+
+      - name: Install
+        run: npm ci
+
+      - name: Bump the dependency
+        working-directory: packages/fs-forge-cli
+        run: npm pkg set "dependencies.${PACKAGE}=${VERSION}" --workspaces=false
+
+      # Installs the new version and syncs the lockfile. Scripts stay off: the
+      # codegen below only needs the package files.
+      - name: Install the new version
+        run: npm install --ignore-scripts --no-audit --no-fund
+
+      # A schema change can add or remove create flags: commit the regenerated
+      # commands and manifest (packages/fs-forge-cli/RULES.md). The build throws
+      # when claimOverlay.ts points to a path that no longer exists, and then a
+      # person has to fix the overlay.
+      - name: Regenerate fs-forge-cli commands and manifest
+        working-directory: packages/fs-forge-cli
+        run: |
+          npm run build
+          npx oclif manifest
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@c0f553fe549906ede9cf27b5156039d195d2ece0 # v8.1.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "fix(deps): bump claims schemas in fs-forge-cli to ${{ env.VERSION }}"
+          branch: "feat/bump-fs-forge-cli-claims-schemas-to-${{ env.VERSION }}"
+          base: ${{ github.event.repository.default_branch }}
+          delete-branch: true
+          title: "fix(deps): 🦖 bump claims schemas in fs-forge-cli to ${{ env.VERSION }}"
+          labels: |
+            bump/claims-schemas
+          draft: false
 
 #    - name: Cleanup temporary artifacts
 #      if: always()
