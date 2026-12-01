@@ -70,6 +70,29 @@ A claim must declare `secretStore` and **at least one** of `externalSecrets` or
 | `secrets[]` | No | List of pulled keys. |
 | `secrets[].secretName` | Yes | Kubernetes Secret key. |
 | `secrets[].remoteRef` | No | Remote key; defaults to `secretName`. |
+| `secrets[].property` | No | Non-empty. Selects one field of a JSON-valued remote secret. Passed verbatim to `remoteRef.property`. |
+
+#### Reading a field from a JSON secret
+
+Some backends, such as OVHcloud Secret Manager, store each secret as a JSON
+document. Without `property`, ESO stores the **whole JSON** under `secretName`.
+Set `property` to pick one value; several entries can share the same
+`remoteRef`:
+
+```yaml
+secrets:
+  - secretName: kevin_token
+    remoteRef: creds
+    property: users.kevin.token
+  - secretName: creds_type
+    remoteRef: creds
+    property: type
+```
+
+The renderer does not parse `property`: each ESO provider interprets it (OVH
+uses dot notation for nested values). A path that does not exist fails in ESO at
+sync time, not at render time. References such as
+`ref:secretsclaim:<claim>:kevin_token` still resolve by `secretName`.
 
 ### `pushSecrets[]` (push)
 
@@ -110,7 +133,8 @@ integrations implemented by Firestartr.
   `SecretStore`).
 - `spec.target`: `{ name: <normalized claim name>, creationPolicy: Owner, deletionPolicy: Delete }`.
 - `spec.data[]`: one entry per `secrets[]`, with `secretKey` = `secretName` and
-  `remoteRef.key` = `remoteRef` or `secretName`.
+  `remoteRef.key` = `remoteRef` or `secretName`, plus `remoteRef.property` only
+  when `property` is set.
 
 All secrets in a single claim are merged into **one** `ExternalSecret` with
 multiple `data` entries.

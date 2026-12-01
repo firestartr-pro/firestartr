@@ -45,7 +45,17 @@ providers:
           remoteRef: "prod/database/credentials"
         - secretName: "third-party-api-keys"
           remoteRef: "prod/integrations/api-keys"
+        # Pick one field out of a JSON-valued remote secret
+        - secretName: "kevin_token"
+          remoteRef: "creds"
+          property: "users.kevin.token"
 ```
+
+When the remote secret is a JSON document, `property` selects one field of it
+(ESO `remoteRef.property`). Without it, the whole JSON is stored under
+`secretName`. See
+[External Secrets provider](../public/providers/external_secrets/README.md#externalsecrets-pull)
+for details.
 
 ## API
 
@@ -85,6 +95,7 @@ providers:
         - object              # External secret configuration
           secretName: string  # Required. Name of the secret in Kubernetes
           remoteRef: string   # Optional. Reference to the external secret
+          property: string    # Optional. Non-empty. Field of a JSON-valued remote secret (ESO remoteRef.property)
     
     # Option 2: Push Secrets (generate and push secrets to external store)
     pushSecrets: array        # Required when using push secrets
