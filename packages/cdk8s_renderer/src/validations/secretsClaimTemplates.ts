@@ -3,11 +3,6 @@ import { findSecretRefs } from '../charts/secrets/templateInterpolation';
 
 const IS_SECRETS_CLAIM = /^SecretsClaim-/;
 
-// Other claims reference a key as `ref:secretsclaim:<claim>:<key>`, and that
-// ref only accepts these characters. A templated key outside them could never
-// be referenced, so it is rejected up front.
-const REFERENCEABLE_KEY = /^[a-zA-Z0-9_-]+$/;
-
 // cdk8s drops a `__proto__` key when it serializes the ExternalSecret, so the
 // templated key would silently vanish from the target Secret.
 const FORBIDDEN_TEMPLATE_NAMES = new Set(['__proto__']);
@@ -16,8 +11,7 @@ const FORBIDDEN_TEMPLATE_NAMES = new Set(['__proto__']);
  * Fails the render when a SecretsClaim `externalSecrets.templates[]` entry
  * would produce a wrong or missing key in the target Secret:
  * - its `secretName` repeats another template or a pulled `secretName`;
- * - its `secretName` is one cdk8s cannot serialize, or has characters a
- *   `ref:secretsclaim:` reference does not accept;
+ * - its `secretName` is one cdk8s cannot serialize;
  * - a `${{ ref:secretsclaim:<claim>:<key> }}` in its `value` points at
  *   another claim or at a key not declared in `externalSecrets.secrets[]`.
  *
@@ -47,12 +41,6 @@ export function validateSecretsClaimTemplates(renderClaims: RenderClaims) {
 
       if (FORBIDDEN_TEMPLATE_NAMES.has(secretName)) {
         throw new Error(`${where}: '${secretName}' is not a valid key name`);
-      }
-
-      if (!REFERENCEABLE_KEY.test(secretName)) {
-        throw new Error(
-          `${where}: key '${secretName}' can only contain letters, digits, '_' and '-' so other claims can reference it`,
-        );
       }
 
       if (pulledKeys.has(secretName)) {
