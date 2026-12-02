@@ -4,6 +4,7 @@ import {
   extractRepoSecretRef,
   isRepoSecretRef,
 } from '../utils/repositoryClaimUtils';
+import { getReferenceableKeys } from '../utils/secretsClaimKeys';
 
 const IS_COMPONENT_CLAIM_REF = new RegExp(/^ComponentClaim-/);
 const IS_TF_WORKSPACE = new RegExp(/^TFWorkspaceClaim-/);
@@ -93,16 +94,8 @@ function searchSecretKey(secretClaim: any, key: string): boolean {
       ) !== undefined;
   }
 
-  if (
-    !found &&
-    'externalSecrets' in secretClaim.providers['external_secrets']
-  ) {
-    found =
-      secretClaim.providers['external_secrets'].externalSecrets.secrets.find(
-        (secret: any) => {
-          return secret.secretName === key;
-        },
-      ) !== undefined;
+  if (!found) {
+    found = getReferenceableKeys(secretClaim).includes(key);
   }
 
   return found;
@@ -110,13 +103,7 @@ function searchSecretKey(secretClaim: any, key: string): boolean {
 
 /** Only externalSecrets populate the Kubernetes Secret; pushSecrets do not. */
 function searchPopulatedSecretKey(secretClaim: any, key: string): boolean {
-  const externalSecrets =
-    secretClaim?.providers?.external_secrets?.externalSecrets?.secrets;
-
-  return (
-    Array.isArray(externalSecrets) &&
-    externalSecrets.some((secret: any) => secret.secretName === key)
-  );
+  return getReferenceableKeys(secretClaim).includes(key);
 }
 
 function validateOrgSettingsComponentRefs(

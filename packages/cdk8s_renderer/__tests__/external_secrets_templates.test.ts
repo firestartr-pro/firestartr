@@ -170,6 +170,12 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
           /SecretsClaim\/secret_a template 'dsn': key 'dsn' is declared by more than one template/,
       },
       {
+        name: "a template name with '.', which other claims cannot reference",
+        templates: [{ secretName: 'app.dsn', value: ref('user') }],
+        error:
+          /SecretsClaim\/secret_a template 'app.dsn': key 'app.dsn' can only contain letters, digits, '_' and '-'/,
+      },
+      {
         name: 'a template named __proto__',
         templates: [{ secretName: '__proto__', value: ref('user') }],
         error:
