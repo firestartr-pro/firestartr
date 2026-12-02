@@ -1,6 +1,23 @@
 const SECRET_REF =
   /\$\{\{\s*ref:secretsclaim:([a-zA-Z0-9_-]+):([a-zA-Z0-9_-]+)\s*\}\}/g;
 
+export interface SecretRef {
+  raw: string;
+  claim: string;
+  key: string;
+}
+
+/**
+ * Lists every `${{ ref:secretsclaim:<claim>:<key> }}` in a template value.
+ */
+export function findSecretRefs(value: string): SecretRef[] {
+  return [...value.matchAll(SECRET_REF)].map(([raw, claim, key]) => ({
+    raw,
+    claim,
+    key,
+  }));
+}
+
 /**
  * Turns every `${{ ref:secretsclaim:<claim>:<key> }}` in a template value
  * into the External Secrets template placeholder for that key. Any other

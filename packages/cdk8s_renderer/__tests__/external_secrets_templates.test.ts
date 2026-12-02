@@ -135,6 +135,66 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
     });
   });
 
+  describe('fails the render on invalid templates', () => {
+    it.each([
+      {
+        name: 'a ref to another claim',
+        templates: [
+          {
+            secretName: 'dsn',
+            value: '${{ ref:secretsclaim:secret_b:user }}',
+          },
+        ],
+        error:
+          /SecretsClaim\/secret_a template 'dsn': ref '\$\{\{ ref:secretsclaim:secret_b:user \}\}' points at another claim/,
+      },
+      {
+        name: 'a ref to a key not declared in secrets[]',
+        templates: [{ secretName: 'dsn', value: ref('missing') }],
+        error:
+          /SecretsClaim\/secret_a template 'dsn': ref '\$\{\{ ref:secretsclaim:secret_a:missing \}\}' uses key 'missing', which is not declared/,
+      },
+      {
+        name: 'a template named like a pulled key, even with an identical value',
+        templates: [{ secretName: 'user', value: ref('user') }],
+        error:
+          /SecretsClaim\/secret_a template 'user': key 'user' collides with a pulled secret/,
+      },
+      {
+        name: 'duplicate template names',
+        templates: [
+          { secretName: 'dsn', value: ref('user') },
+          { secretName: 'dsn', value: 'static' },
+        ],
+        error:
+          /SecretsClaim\/secret_a template 'dsn': key 'dsn' is declared by more than one template/,
+      },
+      {
+        name: 'a template named __proto__',
+        templates: [{ secretName: '__proto__', value: ref('user') }],
+        error:
+          /SecretsClaim\/secret_a template '__proto__': '__proto__' is not a valid key name/,
+      },
+    ])('$name', async ({ templates, error }) => {
+      await patchExternalSecrets(['user'], templates);
+
+      await expect(renderExternalSecret()).rejects.toThrow(error);
+    });
+
+    it('lets a template reuse a pushSecrets[] name', async () => {
+      await patchExternalSecrets(
+        ['user'],
+        [{ secretName: 'my-postgres', value: ref('user') }],
+      );
+
+      const target = (await renderExternalSecret()).spec.target;
+
+      expect(target.template.data).toEqual({
+        'my-postgres': '{{ index . "user" }}',
+      });
+    });
+  });
+
   it('validates templates[] against the claim schema', async () => {
     await patchExternalSecrets(
       ['user'],
