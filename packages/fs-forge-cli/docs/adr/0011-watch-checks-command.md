@@ -29,3 +29,13 @@ running or never registered, the watch still ends in `timeout`: the change is no
 reported as applied without evidence, and a line says the apply is not
 confirmed. An open PR keeps the rule above: every run must complete. The
 standalone `watch-checks` command is unchanged.
+
+### Known limit: the expected set of applies is not known
+
+The watch only sees check runs that are already registered. The operator
+registers the runs of a dependent resource later, when it starts reconciling it,
+so the watch can settle on the first applies and miss a dependent's later
+failure. Likewise, if every registered run is complete but no `apply` is
+registered yet, `watchCheckRuns` returns as it did before this update. Fixing
+both needs a reliable list of the resources a wet PR will apply, which is not
+derived here (tracked in #317).
