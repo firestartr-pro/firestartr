@@ -110,6 +110,12 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
       );
     });
 
+    it('does not load a claim for an escaped legacy secret ref', async () => {
+      expect(await renderValue('$${{ secret:missing.token }}')).toBe(
+        '${{ "{{" }} secret:missing.token }}',
+      );
+    });
+
     it('escapes a stray {{ in static text so it is never evaluated', async () => {
       expect(await renderValue(`{{ .Env }} ${ref('token')}`)).toBe(
         '{{ "{{" }} .Env }} {{ index . "token" }}',

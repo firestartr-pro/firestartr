@@ -340,8 +340,8 @@ function getClaimReferences(claim: string) {
       for (const ref of pendingRefs) {
         refs.push(resolveFirestartrRef(ref));
       }
-    } else if (lineValue.match(secretRegex)) {
-      lineValue = lineValue
+    } else if (withoutEscapedOpeners(lineValue).match(secretRegex)) {
+      lineValue = withoutEscapedOpeners(lineValue)
         .replace(/"/g, '')
         .replace(/'/g, '')
         .replace(/\$/g, '')
@@ -357,6 +357,12 @@ function getClaimReferences(claim: string) {
   }
 
   return refs;
+}
+
+// `$${{` is the escape for a literal `${{` (see secrets/templateInterpolation),
+// so what follows it is plain text and must not be read as a reference.
+function withoutEscapedOpeners(value: string): string {
+  return value.replace(/\$\$\{\{/g, '');
 }
 
 function resolveFirestartrRef(reference: string) {
