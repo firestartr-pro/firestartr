@@ -71,6 +71,9 @@ A claim must declare `secretStore` and **at least one** of `externalSecrets` or
 | `secrets[].secretName` | Yes | Kubernetes Secret key. |
 | `secrets[].remoteRef` | No | Remote key; defaults to `secretName`. |
 | `secrets[].property` | No | Non-empty. Selects one field of a JSON-valued remote secret. Passed verbatim to `remoteRef.property`. |
+| `templates[]` | No | Extra keys composed from the pulled keys. See [Templates](#templates-pull). |
+| `templates[].secretName` | Yes | Key in the target Secret. Only letters, digits, `-` and `_`. |
+| `templates[].value` | Yes | Text with any number of `${{ ref:secretsclaim:<claim>:<key> }}`. |
 
 #### Reading a field from a JSON secret
 
@@ -93,6 +96,61 @@ The renderer does not parse `property`: each ESO provider interprets it (OVH
 uses dot notation for nested values). A path that does not exist fails in ESO at
 sync time, not at render time. References such as
 `ref:secretsclaim:<claim>:kevin_token` still resolve by `secretName`.
+
+#### Templates (pull)
+
+`templates[]` composes new keys of the target Secret from the pulled keys of the
+same claim:
+
+```yaml
+externalSecrets:
+  secrets:
+    - { secretName: user, remoteRef: prod/db/user }
+    - { secretName: pass, remoteRef: prod/db/pass }
+    - { secretName: token, remoteRef: prod/api/token }
+  templates:
+    # several refs in one value
+    - secretName: dsn
+      value: "postgres://${{ ref:secretsclaim:my-claim:user }}:${{ ref:secretsclaim:my-claim:pass }}@db.internal:5432/app"
+    # static text plus one ref
+    - secretName: auth-header
+      value: "Bearer ${{ ref:secretsclaim:my-claim:token }}"
+    # single-brace ${VAR} stays plain text
+    - secretName: shell-snippet
+      value: "export CACHE=${HOME}/cache TOKEN=${{ ref:secretsclaim:my-claim:token }}"
+```
+
+Rules:
+
+- Refs use `ref:secretsclaim:<claim>:<key>` inside `${{ ... }}`. `<claim>` is the
+  claim itself and `<key>` a pulled `secretName`.
+- Pulled keys stay in the target Secret next to the templated keys. A claim
+  without `templates[]` renders as before.
+- Only `${{` is special. `${VAR}` passes through, `$${{` writes a literal `${{`
+  (not resolved or validated), and any other `{{` in the text is kept literally.
+  The `$${{` escape is not yet agreed with
+  [prefapp/gitops-k8s#1654](https://github.com/prefapp/gitops-k8s/issues/1654).
+- Other claims reference a templated key like a pulled one, for example
+  `value: "ref:secretsclaim:my-claim:dsn"`. See
+  [Using a templated key from another claim](../../../claims/secrets-claim.md#using-a-templated-key-from-another-claim).
+
+The render fails, naming the claim and the template, when:
+
+```yaml
+templates:
+  - secretName: a
+    value: "${{ ref:secretsclaim:other-claim:user }}"   # ref to another claim
+  - secretName: b
+    value: "${{ ref:secretsclaim:my-claim:missing }}"   # key not in secrets[]
+  - secretName: user                                    # same name as a pulled key
+    value: "static"
+  - secretName: b                                       # duplicate template name
+    value: "x"
+```
+
+A `secretName` with a `.` is also rejected, so every templated key can be
+referenced from other claims. Limits and reasoning:
+[ADR 0009](../../../../packages/cdk8s_renderer/docs/adr/0009-secretsclaim-templates-same-claim-pull-only.md).
 
 ### `pushSecrets[]` (push)
 
@@ -135,6 +193,12 @@ integrations implemented by Firestartr.
 - `spec.data[]`: one entry per `secrets[]`, with `secretKey` = `secretName` and
   `remoteRef.key` = `remoteRef` or `secretName`, plus `remoteRef.property` only
   when `property` is set.
+
+- `spec.target.template`: only when `templates[]` is set.
+  `data[<secretName>]` is the `value` with each ref replaced by
+  `{{ index . "<key>" }}` and each literal `{{` by `{{ "{{" }}`;
+  `mergePolicy: Merge` keeps the pulled keys. Without `templates[]` there is no
+  `spec.target.template`.
 
 All secrets in a single claim are merged into **one** `ExternalSecret` with
 multiple `data` entries.

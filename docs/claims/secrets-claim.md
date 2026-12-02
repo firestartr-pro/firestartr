@@ -49,6 +49,10 @@ providers:
         - secretName: "kevin_token"
           remoteRef: "creds"
           property: "users.kevin.token"
+      # Compose new keys from the pulled secrets of this claim
+      templates:
+        - secretName: "kevin_auth_header"
+          value: "Bearer ${{ ref:secretsclaim:app-secrets:kevin_token }}"
 ```
 
 When the remote secret is a JSON document, `property` selects one field of it
@@ -96,6 +100,10 @@ providers:
           secretName: string  # Required. Name of the secret in Kubernetes
           remoteRef: string   # Optional. Reference to the external secret
           property: string    # Optional. Non-empty. Field of a JSON-valued remote secret (ESO remoteRef.property)
+      templates: array        # Optional. Extra keys composed from the pulled secrets of this claim
+        - object
+          secretName: string  # Required. Key in the target Secret (pattern: '^[a-zA-Z0-9_-]+$')
+          value: string       # Required. Text with any number of ${{ ref:secretsclaim:<claim>:<key> }}
     
     # Option 2: Push Secrets (generate and push secrets to external store)
     pushSecrets: array        # Required when using push secrets
@@ -112,3 +120,97 @@ providers:
         data: object          # Optional. Secret data
         template: object      # Optional. Secret template
 ```
+
+## Templates
+
+`externalSecrets.templates[]` builds extra keys of the target Secret out of the
+secrets the claim pulls, for example a connection string made of a user, a
+password and a host. Each entry has a `secretName` (the new key) and a `value`:
+static text with any number of references to pulled keys.
+
+```yaml
+externalSecrets:
+  secrets:
+    - secretName: user
+      remoteRef: prod/db/user
+    - secretName: pass
+      remoteRef: prod/db/pass
+  templates:
+    - secretName: dsn
+      value: "postgres://${{ ref:secretsclaim:my-claim:user }}:${{ ref:secretsclaim:my-claim:pass }}@db.internal:5432/app"
+    - secretName: auth-header
+      value: "Bearer ${{ ref:secretsclaim:my-claim:pass }}"
+```
+
+The target Secret keeps every pulled key (`user`, `pass`) and adds the templated
+ones (`dsn`, `auth-header`). A claim without `templates[]` renders exactly as
+before. More examples are in the
+[External Secrets provider](../public/providers/external_secrets/README.md#templates-pull).
+
+### Reference syntax
+
+A reference is `${{ ref:secretsclaim:<claim>:<key> }}`, the same
+`ref:secretsclaim:<claim>:<key>` used by other claims, wrapped in `${{ ... }}`
+so it is unambiguous inside a string.
+
+- `<claim>` must be the name of the claim being rendered: references to another
+  `SecretsClaim` are not supported.
+- `<key>` must be a `secrets[].secretName` of the same claim. Templates cannot
+  reference other templates.
+
+### Literal text and escaping
+
+Only the `${{` opener is special.
+
+| You write | The key contains |
+| --- | --- |
+| `${HOME}` | `${HOME}` (single-brace text passes through) |
+| `$${{ ref:secretsclaim:my-claim:user }}` | the literal `${{ ref:secretsclaim:my-claim:user }}`, not resolved and not validated |
+| `{{ something }}` | the literal `{{ something }}` |
+
+> The `$${{` escape is the renderer's own choice. It is not yet agreed with the
+> reference alignment in
+> [prefapp/gitops-k8s#1654](https://github.com/prefapp/gitops-k8s/issues/1654)
+> and may change.
+
+### Rendering fails when
+
+The error names the claim and the template.
+
+- a reference points at another claim;
+- a reference uses a key that is not in `externalSecrets.secrets[]`;
+- a template `secretName` equals a pulled `secretName` (even if the values would
+  be the same);
+- two templates share a `secretName`;
+- `secretName` does not match `^[a-zA-Z0-9_-]+$`, which the claim schema also
+  rejects. Dots are not allowed, unlike in `secrets[].secretName`.
+
+`pushSecrets[]` are separate resources and never collide with these keys.
+
+### Using a templated key from another claim
+
+Every key of the target Secret, pulled or templated, can be referenced from any
+claim that references secrets (`ComponentClaim`, `OrgSettingsClaim`,
+`OrgWebhookClaim`, `TfWorkspaceClaim`) with the same whole-value syntax:
+
+```yaml
+kind: ComponentClaim
+name: my-service
+providers:
+  github:
+    secrets:
+      actions:
+        - name: DATABASE_URL
+          value: "ref:secretsclaim:my-claim:dsn"    # templated key
+        - name: DATABASE_USER
+          value: "ref:secretsclaim:my-claim:user"   # pulled key
+```
+
+A key that is neither pulled nor templated still fails the render. See
+[Secret references in `value`](../public/providers/github/org-settings.md#secret-references-in-value).
+
+### Limits (v1)
+
+Same claim only and pull only. The reasons are in
+[ADR 0009](../../packages/cdk8s_renderer/docs/adr/0009-secretsclaim-templates-same-claim-pull-only.md).
+`pushSecrets[].template` is still accepted by the schema and not rendered.
