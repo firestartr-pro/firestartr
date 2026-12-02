@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'util';
+
 import { buildClaimFromFlags } from './buildClaim.js';
 import { isRecord } from './isRecord.js';
 import { serializeClaim } from '../claims/keyOrdering.js';
@@ -118,7 +120,7 @@ export function diffClaims(
   after: unknown,
   prefix = '',
 ): ClaimDiff[] {
-  if (Object.is(before, after)) return [];
+  if (isDeepStrictEqual(before, after)) return [];
   if (isRecord(before) && isRecord(after)) {
     return [
       ...new Set([...Object.keys(before), ...Object.keys(after)]),
