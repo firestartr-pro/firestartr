@@ -181,6 +181,29 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
       await expect(renderExternalSecret()).rejects.toThrow(error);
     });
 
+    it.each([
+      { name: 'absent', value: {} },
+      { name: 'empty', value: { secrets: [] } },
+    ])(
+      'templates with secrets[] $name, even with pushSecrets[]',
+      async ({ value }) => {
+        await context.applyPatches('secret_a', [
+          {
+            op: 'replace',
+            path: EXTERNAL_SECRETS_PATH,
+            value: {
+              ...value,
+              templates: [{ secretName: 'dsn', value: 'static' }],
+            },
+          },
+        ]);
+
+        await expect(renderExternalSecret()).rejects.toThrow(
+          /SecretsClaim\/secret_a: externalSecrets.templates\[\] needs at least one entry in externalSecrets.secrets\[\]/,
+        );
+      },
+    );
+
     it('lets a template reuse a pushSecrets[] name', async () => {
       await patchExternalSecrets(
         ['user'],
