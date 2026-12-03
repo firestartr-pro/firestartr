@@ -73,7 +73,7 @@ describe('Claim Render Local Component Repository Secrets Templates E2E', () => 
 
   beforeAll(async () => {
     client = await initE2e(undefined, undefined, {
-      namePrefix: 'repo-secrets-tpl',
+      namePrefix: 'component-repo-secrets',
       onlyFiles: ['firestartr', 'component_a'],
     });
 
