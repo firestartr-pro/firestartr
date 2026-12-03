@@ -6,6 +6,7 @@ jest.mock('../src/github/index', () => ({
   createGitHubApi: jest.fn(),
 }));
 
+import CreateArgoDeploy from '../src/commands/create/argodeploy';
 import CreateComponent from '../src/commands/create/component';
 import CreateGroup from '../src/commands/create/group';
 import { runClaimCreation } from '../src/mutations/creation';
@@ -80,6 +81,43 @@ async function run(command: CommandClass, ...flags: string[]) {
   } finally {
     process.exitCode = previousExitCode;
   }
+}
+
+interface ClaimFieldJson {
+  path: string;
+  value: unknown;
+  origin: string;
+}
+
+/** Argodeploy flags that build a chart, so the conditional defaults apply. */
+const ARGO_CHART_FLAGS = [
+  '--name',
+  'demo',
+  '--providers.argocd.name',
+  'demo',
+  '--providers.argocd.chart.name',
+  'chart',
+  '--providers.argocd.chart.version',
+  '1.0.0',
+  '--providers.argocd.chart.source',
+  'oci://registry/chart',
+];
+
+async function argoOciField(...flags: string[]): Promise<ClaimFieldJson> {
+  const { error, stderr } = await run(
+    CreateArgoDeploy,
+    ...ARGO_CHART_FLAGS,
+    ...flags,
+    '--diff',
+    '--json',
+  );
+  expect(error).toBeUndefined();
+  const fields: ClaimFieldJson[] = JSON.parse(stderr).fields;
+  const field = fields.find(
+    (candidate) => candidate.path === 'providers.argocd.chart.oci',
+  );
+  if (!field) throw new Error('providers.argocd.chart.oci is missing');
+  return field;
 }
 
 beforeAll(() => {
@@ -276,6 +314,28 @@ describe('create presentation flags', () => {
       fields.find((field) => field.path === 'providers.github.features')
         ?.origin,
     ).toBe('flag');
+  });
+
+  // Depends on oclif marking every absent flag `setFromDefault` (parser/parse.js:420 compares `typeof …` with `undefined`, always true), so an oclif bump that stops doing that fails here.
+  it('labels a conditional schema default through the generated command', async () => {
+    expect(await argoOciField()).toEqual({
+      path: 'providers.argocd.chart.oci',
+      value: false,
+      origin: 'schema-default',
+    });
+  });
+
+  it('keeps an explicit conditional default a flag through the generated command', async () => {
+    expect(await argoOciField('--providers.argocd.chart.oci')).toEqual({
+      path: 'providers.argocd.chart.oci',
+      value: true,
+      origin: 'flag',
+    });
+    expect(await argoOciField('--no-providers.argocd.chart.oci')).toEqual({
+      path: 'providers.argocd.chart.oci',
+      value: false,
+      origin: 'flag',
+    });
   });
 
   it('tells a passed flag from an org default through the generated command', async () => {
