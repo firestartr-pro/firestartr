@@ -10,6 +10,7 @@ import {
   assertClaimIdentity,
   loadVariantGroups,
   parseClaimYaml,
+  validatePresentation,
 } from './support.js';
 import { claimSchemasDir } from '../schema/claimSchemas.js';
 import { createClaimValidator } from '../utils/ajvValidation.js';
@@ -22,14 +23,11 @@ import type { ClaimsRepo } from '../claims/claimsRepo.js';
 import type { ClaimsMap } from '../claims/claimsMap.js';
 import type { AuditTrailOptions } from './auditIssue.js';
 import type { ClaimKind } from './definitions.js';
+import type { ClaimPresentationOptions } from './support.js';
 import type { ValidationResult } from '../utils/ajvValidation.js';
 import type { ClaimDiff } from '../utils/mutateClaim.js';
 
-export interface ClaimMutationPresentationOptions {
-  diff?: boolean;
-  showDefaults?: boolean;
-  json?: boolean;
-}
+export type ClaimMutationPresentationOptions = ClaimPresentationOptions;
 
 export interface ClaimMutationOptions extends AuditTrailOptions {
   repo: ClaimsRepo;
@@ -70,18 +68,6 @@ export interface ClaimMutationResult extends ClaimMutationContext {
   defaultsDiff: ClaimDiff[];
   validation: ValidationResult;
   publishUrl?: string;
-}
-
-function validatePresentation(
-  presentation: ClaimMutationPresentationOptions,
-): void {
-  if (
-    presentation.json === true &&
-    presentation.diff !== true &&
-    presentation.showDefaults !== true
-  ) {
-    throw new Error('--json requires --diff or --show-defaults');
-  }
 }
 
 function presentMutation(

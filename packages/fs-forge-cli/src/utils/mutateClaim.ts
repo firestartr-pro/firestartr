@@ -255,8 +255,13 @@ export function formatUnifiedDiff(
   before: Record<string, unknown>,
   after: Record<string, unknown>,
 ): string {
-  const beforeYaml = serializeClaim(before).trimEnd();
-  const afterYaml = serializeClaim(after).trimEnd();
+  return formatUnifiedDiffText(serializeClaim(before), serializeClaim(after));
+}
+
+/** `formatUnifiedDiff` over already-rendered claim YAML, e.g. an annotated one. */
+export function formatUnifiedDiffText(before: string, after: string): string {
+  const beforeYaml = before.trimEnd();
+  const afterYaml = after.trimEnd();
   if (beforeYaml === afterYaml) return 'No changes';
   return diffLines(beforeYaml.split('\n'), afterYaml.split('\n'))
     .map((op) =>

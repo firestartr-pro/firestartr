@@ -1,0 +1,157 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { annotateClaimFields, claimFields } from '../src/utils/claimOrigins';
+
+describe('claimFields', () => {
+  it('labels a value the user passed as a flag', () => {
+    const claim = {
+      kind: 'GroupClaim',
+      name: 'example',
+      providers: {},
+    };
+
+    expect(claimFields({ claim, flagPaths: ['name'] })).toEqual([
+      { path: 'kind', value: 'GroupClaim', origin: 'derived' },
+      { path: 'name', value: 'example', origin: 'flag' },
+      { path: 'providers', value: {}, origin: 'derived' },
+    ]);
+  });
+
+  it('labels a value filled from a schema default', () => {
+    const claim = {
+      providers: { github: { privacy: 'closed' } },
+    };
+
+    expect(
+      claimFields({
+        claim,
+        defaultPaths: ['providers.github.privacy'],
+      }),
+    ).toEqual([
+      {
+        path: 'providers.github.privacy',
+        value: 'closed',
+        origin: 'schema-default',
+      },
+    ]);
+  });
+
+  it('labels a plain boolean default as a schema default', () => {
+    const claim = {
+      providers: { argocd: { chart: { oci: false } } },
+    };
+
+    expect(
+      claimFields({
+        claim,
+        defaultPaths: ['providers.argocd.chart.oci'],
+      }),
+    ).toEqual([
+      {
+        path: 'providers.argocd.chart.oci',
+        value: false,
+        origin: 'schema-default',
+      },
+    ]);
+  });
+
+  it('labels a value the CLI added itself as derived', () => {
+    const claim = { kind: 'GroupClaim' };
+
+    expect(claimFields({ claim })).toEqual([
+      { path: 'kind', value: 'GroupClaim', origin: 'derived' },
+    ]);
+  });
+
+  it('labels a merged value the claim lacks as an org default', () => {
+    const claim = { kind: 'GroupClaim', name: 'example' };
+    const merged = {
+      kind: 'GroupClaim',
+      name: 'example',
+      platformOwner: 'group:platform',
+    };
+
+    expect(claimFields({ claim, merged, flagPaths: ['name'] })).toEqual([
+      { path: 'kind', value: 'GroupClaim', origin: 'derived' },
+      { path: 'name', value: 'example', origin: 'flag' },
+      {
+        path: 'platformOwner',
+        value: 'group:platform',
+        origin: 'org-default',
+      },
+    ]);
+  });
+
+  it('labels an org default nested under a value the claim already has', () => {
+    const claim = { providers: { github: { name: 'example' } } };
+    const merged = {
+      providers: { github: { name: 'example', privacy: 'closed' } },
+    };
+
+    expect(claimFields({ claim, merged })).toEqual([
+      {
+        path: 'providers.github.name',
+        value: 'example',
+        origin: 'derived',
+      },
+      {
+        path: 'providers.github.privacy',
+        value: 'closed',
+        origin: 'org-default',
+      },
+    ]);
+  });
+
+  it('lets a raw JSON flag own every leaf under its path', () => {
+    const claim = { annotations: { team: 'platform', zed: 'last' } };
+
+    expect(claimFields({ claim, flagPaths: ['annotations.json'] })).toEqual([
+      { path: 'annotations.team', value: 'platform', origin: 'flag' },
+      { path: 'annotations.zed', value: 'last', origin: 'flag' },
+    ]);
+  });
+
+  it('treats an array as one field', () => {
+    const claim = { members: ['user:user_a', 'user:user_b'] };
+
+    expect(claimFields({ claim, flagPaths: ['members'] })).toEqual([
+      {
+        path: 'members',
+        value: ['user:user_a', 'user:user_b'],
+        origin: 'flag',
+      },
+    ]);
+  });
+});
+
+describe('annotateClaimFields', () => {
+  it('labels every leaf line with its origin', () => {
+    const claim = {
+      kind: 'GroupClaim',
+      name: 'example',
+      providers: {},
+    };
+
+    expect(
+      annotateClaimFields(claim, claimFields({ claim, flagPaths: ['name'] })),
+    ).toBe(
+      [
+        'kind: GroupClaim # derived',
+        'name: example # flag',
+        'providers: {} # derived',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('labels an array field on its key line', () => {
+    const claim = { members: ['user:user_a'] };
+
+    expect(
+      annotateClaimFields(
+        claim,
+        claimFields({ claim, flagPaths: ['members'] }),
+      ),
+    ).toBe(['members: # flag', '  - user:user_a', ''].join('\n'));
+  });
+});
