@@ -32,11 +32,14 @@ jobs:
         cache: "npm"
         cache-dependency-path: "package-lock.json"
 
-    # Must run before the version-update script below: that script runs
-    # `npm install semver`, which rewrites the lockfile. Installs the npm declared
-    # in package.json "packageManager" (never below 11.5.1 for OIDC).
+    # Installs the npm declared in package.json "packageManager" (never below
+    # 11.5.1 for OIDC).
     - name: Install npm
       run: npm install -g "$(node -p "require('./package.json').packageManager")"
+
+    # The version-update script below requires the root `semver` dependency.
+    - name: Install
+      run: npm ci
 
     - name: Update package.json version
       uses: actions/github-script@v9
@@ -50,10 +53,13 @@ jobs:
           results = script({core});
           return results;
 
+    # The script only edits packages/features_renderer/package.json: sync the
+    # lockfile entry of the workspace too.
+    - name: Sync package-lock.json
+      run: npm install --package-lock-only --ignore-scripts
+
     - name: Build @firestartr/features_renderer package
-      run: |
-        npm ci
-        npm run build --workspace packages/features_renderer
+      run: npm run build --workspace packages/features_renderer
 
     - name: Publish
       working-directory: packages/features_renderer
