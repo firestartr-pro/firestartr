@@ -16,7 +16,7 @@ import { requireOrg, validatePresentation } from './support.js';
 import type { AuditTrailOptions } from './auditIssue.js';
 import type { ClaimKind } from './definitions.js';
 import type { ClaimPresentationOptions } from './support.js';
-import type { ClaimField, ClaimOriginFlags } from '../utils/claimOrigins.js';
+import type { ClaimOriginFlags } from '../utils/claimOrigins.js';
 
 export interface ClaimCreationOptions extends AuditTrailOptions {
   org?: string;
@@ -43,12 +43,13 @@ export interface ClaimCreationResult {
 function formatCreationDiff(
   claim: Record<string, unknown>,
   merged: Record<string, unknown> | undefined,
-  fields: ClaimField[],
+  origins: ClaimOriginFlags,
   json: boolean,
 ): string {
-  if (json) return JSON.stringify({ fields }, undefined, 2);
+  const input = { claim, merged, ...origins };
+  if (json) return JSON.stringify({ fields: claimFields(input) }, undefined, 2);
   if (!merged) return formatUnifiedDiff({}, claim);
-  return formatUnifiedDiff({}, annotateClaimFields(merged, fields));
+  return formatUnifiedDiff({}, annotateClaimFields(input));
 }
 
 export async function runClaimCreation(
@@ -87,8 +88,7 @@ export async function runClaimCreation(
         showDefaults && repo
           ? await applyDefaultsFromRepo(repo, claim, 'tolerant')
           : undefined;
-      const fields = claimFields({ claim, merged, ...origins });
-      writeDiagnostic(`${formatCreationDiff(claim, merged, fields, json)}\n`);
+      writeDiagnostic(`${formatCreationDiff(claim, merged, origins, json)}\n`);
     }
     if (!repo || !destinationPath || !orgName) {
       writeOutput(output);

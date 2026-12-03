@@ -113,6 +113,29 @@ describe('claimFields', () => {
     ]);
   });
 
+  it('keeps a literal-dot key distinct from a nested key', () => {
+    const claim = { providers: { terraform: { values: { 'a.b': 'user' } } } };
+    const merged = {
+      providers: { terraform: { values: { 'a.b': 'user', a: { b: 'org' } } } },
+    };
+
+    expect(
+      claimFields({
+        claim,
+        merged,
+        flagPaths: ['providers.terraform.values.json'],
+        defaultPaths: [],
+      }),
+    ).toEqual([
+      { path: 'providers.terraform.values.a.b', value: 'user', origin: 'flag' },
+      {
+        path: 'providers.terraform.values.a.b',
+        value: 'org',
+        origin: 'org-default',
+      },
+    ]);
+  });
+
   it('treats an array as one field', () => {
     const claim = { members: ['user:user_a', 'user:user_b'] };
 
@@ -135,7 +158,7 @@ describe('annotateClaimFields', () => {
     };
 
     expect(
-      annotateClaimFields(claim, claimFields({ claim, flagPaths: ['name'], defaultPaths: [] })),
+      annotateClaimFields({ claim, flagPaths: ['name'], defaultPaths: [] }),
     ).toBe(
       [
         'kind: GroupClaim # derived',
@@ -150,10 +173,7 @@ describe('annotateClaimFields', () => {
     const claim = { annotations: { 'firestartr.dev/owner': 'team-a' } };
 
     expect(
-      annotateClaimFields(
-        claim,
-        claimFields({ claim, flagPaths: ['annotations.json'], defaultPaths: [] }),
-      ),
+      annotateClaimFields({ claim, flagPaths: ['annotations.json'], defaultPaths: [] }),
     ).toBe(
       [
         'annotations:',
@@ -163,14 +183,37 @@ describe('annotateClaimFields', () => {
     );
   });
 
+  it('keeps a literal-dot key distinct from a nested key', () => {
+    const claim = { providers: { terraform: { values: { 'a.b': 'user' } } } };
+    const merged = {
+      providers: { terraform: { values: { 'a.b': 'user', a: { b: 'org' } } } },
+    };
+
+    expect(
+      annotateClaimFields({
+        claim,
+        merged,
+        flagPaths: ['providers.terraform.values.json'],
+        defaultPaths: [],
+      }),
+    ).toBe(
+      [
+        'providers:',
+        '  terraform:',
+        '    values:',
+        '      a.b: user # flag',
+        '      a:',
+        '        b: org # org-default',
+        '',
+      ].join('\n'),
+    );
+  });
+
   it('labels an array field on its key line', () => {
     const claim = { members: ['user:user_a'] };
 
     expect(
-      annotateClaimFields(
-        claim,
-        claimFields({ claim, flagPaths: ['members'], defaultPaths: [] }),
-      ),
+      annotateClaimFields({ claim, flagPaths: ['members'], defaultPaths: [] }),
     ).toBe(['members: # flag', '  - user:user_a', ''].join('\n'));
   });
 });

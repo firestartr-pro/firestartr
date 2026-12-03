@@ -27,6 +27,11 @@ export interface ClaimOriginFlags {
   defaultPaths: string[];
 }
 
+/** A leaf's identity: its path segments, so a key containing a `.` stays one. */
+function identity(segments: readonly string[]): string {
+  return JSON.stringify(segments);
+}
+
 function ownerPath(path: string): string {
   return path.endsWith('.json') ? path.slice(0, -'.json'.length) : path;
 }
@@ -44,6 +49,10 @@ interface Leaf {
   /** The leaf as `diffClaims` names it. */
   path: string;
   value: unknown;
+}
+
+interface LeafWithOrigin extends Leaf {
+  origin: FieldOrigin;
 }
 
 /** Every leaf of a claim as `diffClaims` names it: arrays and empty objects are one field. */
@@ -64,20 +73,32 @@ function leaves(value: unknown, segments: string[] = []): Leaf[] {
  * passed, a schema default, a value the CLI derived, or one the Claims repo
  * defaults add (only when `merged` is given).
  */
-export function claimFields(input: ClaimFieldInputs): ClaimField[] {
+function attributedFields(input: ClaimFieldInputs): LeafWithOrigin[] {
   const { claim, flagPaths, defaultPaths, merged } = input;
-  const claimPaths = new Set(leaves(claim).map(({ path }) => path));
+  const claimPaths = new Set(
+    leaves(claim).map(({ segments }) => identity(segments)),
+  );
 
-  return leaves(merged ?? claim).map(({ path, value }) => {
-    if (!claimPaths.has(path) && merged) {
-      return { path, value, origin: 'org-default' };
+  return leaves(merged ?? claim).map((leaf) => {
+    if (!claimPaths.has(identity(leaf.segments)) && merged) {
+      return { ...leaf, origin: 'org-default' as const };
     }
-    if (owns(path, flagPaths)) return { path, value, origin: 'flag' };
-    if (owns(path, defaultPaths)) {
-      return { path, value, origin: 'schema-default' };
+    if (owns(leaf.path, flagPaths)) {
+      return { ...leaf, origin: 'flag' as const };
     }
-    return { path, value, origin: 'derived' };
+    if (owns(leaf.path, defaultPaths)) {
+      return { ...leaf, origin: 'schema-default' as const };
+    }
+    return { ...leaf, origin: 'derived' as const };
   });
+}
+
+export function claimFields(input: ClaimFieldInputs): ClaimField[] {
+  return attributedFields(input).map(({ path, value, origin }) => ({
+    path,
+    value,
+    origin,
+  }));
 }
 
 function setKeyComment(
@@ -100,16 +121,16 @@ function setKeyComment(
  * a preview diff can label every value it shows. An array is one field, so its
  * origin lands on the key line that introduces it.
  */
-export function annotateClaimFields(
-  claim: Record<string, unknown>,
-  fields: readonly ClaimField[],
-): string {
+export function annotateClaimFields(input: ClaimFieldInputs): string {
+  const claim = input.merged ?? input.claim;
   const doc = YAML.parseDocument(serializeClaim(claim));
-  const originByPath = new Map(
-    fields.map(({ path, origin }) => [path, origin] as const),
+  const originByLeaf = new Map(
+    attributedFields(input).map(
+      ({ segments, origin }) => [identity(segments), origin] as const,
+    ),
   );
-  for (const { segments, path } of leaves(claim)) {
-    const origin = originByPath.get(path);
+  for (const { segments } of leaves(claim)) {
+    const origin = originByLeaf.get(identity(segments));
     if (!origin) continue;
     const node = doc.getIn(segments, true) as Node | null | undefined;
     if (YAML.isSeq(node)) {
