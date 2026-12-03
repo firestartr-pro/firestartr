@@ -56,9 +56,9 @@ import {
   pollUntil,
 } from '../../src/utils/async-control';
 
-const REPO_SECRET_NAME = 'E2E_TEMPLATED_SECRET';
-const TEMPLATED_KEY = 'composed';
-const COMPOSED_VALUE = 'templated-user-x';
+const REPO_SECRET_NAME = 'E2E_ACTIONS_SECRET';
+const TEMPLATED_KEY = 'repo-secret-key';
+const COMPOSED_VALUE = 'initial-repo-secret';
 const VERIFY_SECRET_WORKFLOW_FILE_NAME = 'verify-secret.yaml';
 const REPO_SECRET_TIMEOUT_MS = 5 * 60 * 1000;
 const WORKFLOW_RUN_TIMEOUT_MS = 5 * 60 * 1000;
