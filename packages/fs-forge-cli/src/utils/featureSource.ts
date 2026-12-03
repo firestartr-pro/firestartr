@@ -1,4 +1,4 @@
-import { readFile } from 'fs/promises';
+import { readFile, stat } from 'fs/promises';
 import { basename, dirname, resolve, sep } from 'path';
 
 import { isRecord } from './isRecord.js';
@@ -143,6 +143,21 @@ function sourceLocation(root: SourceRoot, relativePath: string): string {
   return location;
 }
 
+/** A Feature source read failure; `notFound` marks a path the source lacks. */
+class FeatureSourceReadError extends Error {
+  constructor(
+    message: string,
+    readonly notFound: boolean,
+  ) {
+    super(message);
+  }
+}
+
+function isNotFound(error: unknown): boolean {
+  if (isRecord(error) && 'code' in error) return error.code === 'ENOENT';
+  return error instanceof Error && error.message.startsWith('HTTP 404');
+}
+
 async function readSource(
   root: SourceRoot,
   relativePath: string,
@@ -161,10 +176,11 @@ async function readSource(
     }
     return await readFile(location, 'utf8');
   } catch (error) {
-    throw new Error(
+    throw new FeatureSourceReadError(
       `Unable to read feature source ${location}: ${
         error instanceof Error ? error.message : String(error)
       }`,
+      isNotFound(error),
     );
   }
 }
@@ -209,13 +225,41 @@ export function createFeatureSource(source: string): FeatureSource {
     return versions;
   }
 
+  /**
+   * True when a failed version-history read means the Feature is absent, not
+   * that the source is. A pinned version skips the index, so this is where a
+   * Feature the source does not have surfaces. An HTTP 404 is the server
+   * answering; a local ENOENT could also be a missing source root, which keeps
+   * its own error.
+   */
+  async function featureIsAbsent(error: unknown): Promise<boolean> {
+    if (!(error instanceof FeatureSourceReadError) || !error.notFound) {
+      return false;
+    }
+    if (root.kind === 'http') return true;
+    try {
+      return (await stat(root.root)).isDirectory();
+    } catch {
+      return false;
+    }
+  }
+
   async function readFeatureSchema(
     name: string,
     version: string,
   ): Promise<Record<string, unknown>> {
     const featureName = validateSegment(name, 'feature name');
     const featureVersion = validateSegment(version, 'feature version');
-    const versionEntry = (await readFeatureVersions(featureName)).find(
+    let versions: FeatureVersion[];
+    try {
+      versions = await readFeatureVersions(featureName);
+    } catch (error) {
+      if (await featureIsAbsent(error)) {
+        throw new Error(`Unknown Feature: ${featureName}`);
+      }
+      throw error;
+    }
+    const versionEntry = versions.find(
       (entry) => entry.version === featureVersion,
     );
     if (!versionEntry) {

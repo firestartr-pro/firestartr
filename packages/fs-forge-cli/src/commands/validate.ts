@@ -5,7 +5,7 @@ import { claimSchemasDir } from '../schema/claimSchemas.js';
 import { createClaimValidator } from '../utils/ajvValidation.js';
 import { getFeatureReferences } from '../utils/features.js';
 import {
-  resolveLatestFeatureSchema,
+  resolveFeatureSchema,
   validateFeatureArgs,
 } from '../utils/featureSchema.js';
 import { DEFAULT_FEATURE_SOURCE } from '../utils/featureSource.js';
@@ -110,10 +110,10 @@ export default class Validate extends Command {
           }
           for (const feature of features) {
             try {
-              const schema = await resolveLatestFeatureSchema(
+              const schema = await resolveFeatureSchema(
                 flags.source,
                 feature.name,
-                flags.refresh,
+                { version: feature.version, refresh: flags.refresh },
               );
               const featureResult = validateFeatureArgs(
                 schema,

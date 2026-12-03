@@ -1,0 +1,12 @@
+[
+  {
+    "version": "2.0.0",
+    "date": "2025-02-02T00:00:00Z",
+    "url": "release_please/2.0.0/schema.json"
+  },
+  {
+    "version": "1.8.1",
+    "date": "2025-02-01T00:00:00Z",
+    "url": "release_please/1.8.1/schema.json"
+  }
+]
