@@ -55,6 +55,12 @@ interface LeafWithOrigin extends Leaf {
   origin: FieldOrigin;
 }
 
+/** A leaf holding nothing: `[]` or `{}`. */
+function isEmptyContainer(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length === 0;
+  return isRecord(value) && Object.keys(value).length === 0;
+}
+
 /** Every leaf of a claim as `diffClaims` names it: arrays and empty objects are one field. */
 function leaves(value: unknown, segments: string[] = []): Leaf[] {
   const path = segments.join('.');
@@ -75,13 +81,25 @@ function leaves(value: unknown, segments: string[] = []): Leaf[] {
  */
 function attributedFields(input: ClaimFieldInputs): LeafWithOrigin[] {
   const { claim, flagPaths, defaultPaths, merged } = input;
-  const claimPaths = new Set(
-    leaves(claim).map(({ segments }) => identity(segments)),
+  const claimLeaves = new Map(
+    leaves(claim).map(
+      ({ segments, value }) => [identity(segments), value] as const,
+    ),
   );
 
   return leaves(merged ?? claim).map((leaf) => {
-    if (!claimPaths.has(identity(leaf.segments)) && merged) {
-      return { ...leaf, origin: 'org-default' as const };
+    const key = identity(leaf.segments);
+    if (merged) {
+      // A leaf the claim lacks is entirely a default, and so is one the claim
+      // leaves empty: an array is a single field, so its elements arrive as
+      // defaults without changing the leaf's path.
+      if (!claimLeaves.has(key)) {
+        return { ...leaf, origin: 'org-default' as const };
+      }
+      const claimValue = claimLeaves.get(key);
+      if (isEmptyContainer(claimValue) && !isEmptyContainer(leaf.value)) {
+        return { ...leaf, origin: 'org-default' as const };
+      }
     }
     if (owns(leaf.path, flagPaths)) {
       return { ...leaf, origin: 'flag' as const };
