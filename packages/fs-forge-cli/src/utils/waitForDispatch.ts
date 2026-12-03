@@ -17,7 +17,10 @@ export interface WaitForDispatchOptions {
   noWait?: boolean;
   claimType: string;
   claimName: string;
+  /** Gerund shown while the run is in progress, e.g. `Provisioning`. */
   label?: string;
+  /** Verb used in outcome messages, e.g. `Provision`; never derived from `label`. */
+  action?: string;
   /** Extra JSON keys reported with every outcome, e.g. the audit issue. */
   extra?: Record<string, unknown>;
   presentation?: Partial<DispatchPresentation>;
@@ -44,7 +47,7 @@ export async function waitForDispatch(
   options: WaitForDispatchOptions,
 ): Promise<string> {
   const label = options.label ?? 'Provisioning';
-  const action = label.replace(/ing$/, '');
+  const action = options.action ?? 'Provision';
   const presentation: DispatchPresentation = {
     ...defaultPresentation(),
     ...options.presentation,
