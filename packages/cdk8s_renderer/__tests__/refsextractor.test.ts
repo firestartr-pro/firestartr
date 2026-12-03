@@ -68,6 +68,36 @@ describe('The reference extractor', () => {
     );
   });
 
+  it('still reads $${{ secret:... }} as a dependency outside a SecretsClaim', async () => {
+    // RefValuesNormalizer resolves the `${{ secret:... }}` inside `$${{`, so
+    // the claim it names must still be loaded.
+    await context.applyPatches('workspace_a', [
+      {
+        path: '/providers/terraform/values/secret_test',
+        op: 'replace',
+        value: '$${{ secret:only_dependency.token }}',
+      },
+    ]);
+
+    expect(extractAllRefs(await context.getFile('workspace_a'))).toContain(
+      'SecretsClaim-only_dependency',
+    );
+  });
+
+  it('ignores an escaped $${{ secret:... }} inside a SecretsClaim', async () => {
+    await context.applyPatches('secret_a', [
+      {
+        path: '/providers/external_secrets/escaped',
+        op: 'add',
+        value: '$${{ secret:only_dependency.token }}',
+      },
+    ]);
+
+    expect(extractAllRefs(await context.getFile('secret_a'))).not.toContain(
+      'SecretsClaim-only_dependency',
+    );
+  });
+
   it('can extract all the references of a SecretsClaim', async () => {
     __test_reference_extractor(
       await context.getFile('secret_a'),
