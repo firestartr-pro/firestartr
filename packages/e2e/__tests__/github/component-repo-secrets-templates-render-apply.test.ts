@@ -56,9 +56,10 @@ import {
   pollUntil,
 } from '../../src/utils/async-control';
 
-const REPO_SECRET_NAME = 'E2E_ACTIONS_SECRET';
-const TEMPLATED_KEY = 'repo-secret-key';
-const COMPOSED_VALUE = 'initial-repo-secret';
+const REPO_SECRET_NAME = 'E2E_TEMPLATED_SECRET';
+const PULLED_KEY = 'user';
+const TEMPLATED_KEY = 'composed';
+const COMPOSED_VALUE = 'templated-user-x';
 const VERIFY_SECRET_WORKFLOW_FILE_NAME = 'verify-secret.yaml';
 const REPO_SECRET_TIMEOUT_MS = 5 * 60 * 1000;
 const WORKFLOW_RUN_TIMEOUT_MS = 5 * 60 * 1000;
@@ -73,7 +74,7 @@ describe('Claim Render Local Component Repository Secrets Templates E2E', () => 
 
   beforeAll(async () => {
     client = await initE2e(undefined, undefined, {
-      namePrefix: 'component-repo-secrets',
+      namePrefix: 'repo-secrets-tpl',
       onlyFiles: ['firestartr', 'component_a'],
     });
 
@@ -140,7 +141,17 @@ describe('Claim Render Local Component Repository Secrets Templates E2E', () => 
         {
           op: 'replace',
           path: '/providers/external_secrets/externalSecrets/secrets',
-          value: [{ secretName: TEMPLATED_KEY, remoteRef: TEMPLATED_KEY }],
+          value: [{ secretName: PULLED_KEY, remoteRef: PULLED_KEY }],
+        },
+        {
+          op: 'add',
+          path: '/providers/external_secrets/externalSecrets/templates',
+          value: [
+            {
+              secretName: TEMPLATED_KEY,
+              value: `\${{ ref:secretsclaim:${tempSecret.name}:${PULLED_KEY} }}-x`,
+            },
+          ],
         },
       ]);
 
