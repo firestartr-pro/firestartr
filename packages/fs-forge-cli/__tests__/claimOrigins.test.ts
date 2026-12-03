@@ -136,6 +136,41 @@ describe('claimFields', () => {
     ]);
   });
 
+  it('labels an empty array the org defaults filled as an org default', () => {
+    // applyClaimDefaults turns `[]` into a populated array: default elements are
+    // `add` operations at `/arr/0`, which the applier keeps.
+    const claim = {
+      providers: { terraform: { context: { providers: { json: [] } } } },
+    };
+    const merged = {
+      providers: { terraform: { context: { providers: { json: ['org:one'] } } } },
+    };
+
+    expect(
+      claimFields({
+        claim,
+        merged,
+        flagPaths: ['providers.terraform.context.providers.json'],
+        defaultPaths: [],
+      }),
+    ).toEqual([
+      {
+        path: 'providers.terraform.context.providers.json',
+        value: ['org:one'],
+        origin: 'org-default',
+      },
+    ]);
+  });
+
+  it('keeps an empty array the org defaults left empty a flag', () => {
+    const claim = { members: [] };
+    const merged = { members: [] };
+
+    expect(
+      claimFields({ claim, merged, flagPaths: ['members'], defaultPaths: [] }),
+    ).toEqual([{ path: 'members', value: [], origin: 'flag' }]);
+  });
+
   it('treats an array as one field', () => {
     const claim = { members: ['user:user_a', 'user:user_b'] };
 
@@ -204,6 +239,34 @@ describe('annotateClaimFields', () => {
         '      a.b: user # flag',
         '      a:',
         '        b: org # org-default',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('labels an array the org defaults filled on its key line', () => {
+    const claim = {
+      providers: { terraform: { context: { providers: { json: [] } } } },
+    };
+    const merged = {
+      providers: { terraform: { context: { providers: { json: ['org:one'] } } } },
+    };
+
+    expect(
+      annotateClaimFields({
+        claim,
+        merged,
+        flagPaths: ['providers.terraform.context.providers.json'],
+        defaultPaths: [],
+      }),
+    ).toBe(
+      [
+        'providers:',
+        '  terraform:',
+        '    context:',
+        '      providers:',
+        '        json: # org-default',
+        '          - org:one',
         '',
       ].join('\n'),
     );
