@@ -1,6 +1,6 @@
 # ADR 0005: Claims defaults resolution in fs-forge-cli
 
-**Status**: Accepted; amended by issue [#2465](https://github.com/prefapp/gitops-k8s/issues/2465)
+**Status**: Accepted; amended by issues [#2465](https://github.com/prefapp/gitops-k8s/issues/2465) and [#107](https://github.com/firestartr-pro/firestartr/issues/107)
 **Date**: 2026-07-29  
 **Issue**: [#2459](https://github.com/prefapp/gitops-k8s/issues/2459)
 
@@ -67,6 +67,7 @@ field with its origin.
 
 - Issue [#2459](https://github.com/prefapp/gitops-k8s/issues/2459)
 - Issue [#2465](https://github.com/prefapp/gitops-k8s/issues/2465)
+- Issue [#107](https://github.com/firestartr-pro/firestartr/issues/107)
 - `cdk8s_renderer/src/loader/claimsDefaulter.ts`
 - `src/defaults/applier.ts`
 - `src/claims/claimsRepo.ts`
