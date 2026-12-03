@@ -21,7 +21,10 @@ direction and to refs to the claim being rendered.
 - **Referenceable keys.** Other claims can reference pulled and templated keys
   alike. Template `secretName` is restricted to `^[a-zA-Z0-9_-]+$` (no `.`,
   unlike `secrets[].secretName`) so every templated key matches the reference
-  parser.
+  parser. Pulled keys are not restricted: one containing `.` cannot be
+  referenced by either parser, and a ref to it in a template stays literal text
+  rather than failing. `OrgWebhookClaim` does not cross-check referenced keys
+  at render time, so a missing key there is not caught.
 - **Escaping.** Only `${{` is special; `${VAR}` passes through. `$${{` writes a
   literal `${{` and any other `{{` is emitted as `{{ "{{" }}`, since the
   operator evaluates static text too. The `$${{` form is this renderer's choice

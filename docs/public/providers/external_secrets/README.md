@@ -131,8 +131,14 @@ Rules:
   The `$${{` escape is not yet agreed with
   [prefapp/gitops-k8s#1654](https://github.com/prefapp/gitops-k8s/issues/1654).
 - Other claims reference a templated key like a pulled one, for example
-  `value: "ref:secretsclaim:my-claim:dsn"`. See
-  [Using a templated key from another claim](../../../claims/secrets-claim.md#using-a-templated-key-from-another-claim).
+  `value: "ref:secretsclaim:my-claim:dsn"`. A missing key fails the render for
+  `ComponentClaim`, `OrgSettingsClaim` and `TfWorkspaceClaim`; `OrgWebhookClaim`
+  does not cross-check keys at render time.
+- Reference parsing accepts only letters, digits, `-` and `_` in `<key>`. A
+  pulled `secretName` containing `.` cannot be referenced: in a template it is
+  left as literal text (not interpolated, not rejected), and other claims cannot
+  reference it. Use a `secretName` without dots and select the remote field with
+  `remoteRef` or `property`.
 
 The render fails, naming the claim and the template, when:
 
@@ -148,9 +154,11 @@ templates:
     value: "x"
 ```
 
-A `secretName` with a `.` is also rejected, so every templated key can be
-referenced from other claims. Limits and reasoning:
-[ADR 0009](../../../../packages/cdk8s_renderer/docs/adr/0009-secretsclaim-templates-same-claim-pull-only.md).
+A template `secretName` with a `.` is also rejected, so every templated key can
+be referenced from other claims.
+
+Limits in v1: same claim only (templates cannot reference other claims or other
+templates) and pull only (`pushSecrets[].template` is still not rendered).
 
 ### `pushSecrets[]` (push)
 
@@ -193,12 +201,15 @@ integrations implemented by Firestartr.
 - `spec.data[]`: one entry per `secrets[]`, with `secretKey` = `secretName` and
   `remoteRef.key` = `remoteRef` or `secretName`, plus `remoteRef.property` only
   when `property` is set.
-
-- `spec.target.template`: only when `templates[]` is set.
+- `spec.target.template`: only when `templates[]` is non-empty.
   `data[<secretName>]` is the `value` with each ref replaced by
   `{{ index . "<key>" }}` and each literal `{{` by `{{ "{{" }}`;
-  `mergePolicy: Merge` keeps the pulled keys. Without `templates[]` there is no
-  `spec.target.template`.
+  `mergePolicy: Merge` keeps the pulled keys. With no `templates[]`, or an empty
+  one, there is no `spec.target.template`.
+
+No `ExternalSecret` is rendered when `externalSecrets.secrets` is omitted, even
+if `templates[]` is set: templates only compose pulled keys, so declare at least
+one `secrets[]` entry. Both forms pass schema validation.
 
 All secrets in a single claim are merged into **one** `ExternalSecret` with
 multiple `data` entries.

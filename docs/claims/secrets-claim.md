@@ -157,6 +157,15 @@ so it is unambiguous inside a string.
   `SecretsClaim` are not supported.
 - `<key>` must be a `secrets[].secretName` of the same claim. Templates cannot
   reference other templates.
+- `<key>` accepts only letters, digits, `-` and `_`. A pulled `secretName` that
+  contains `.` cannot be referenced: in a template the ref is left as literal
+  text (not interpolated, not rejected), and other claims cannot reference it.
+  Use a `secretName` without dots and select the remote field with `remoteRef`
+  or `property`.
+
+`templates[]` only takes effect together with `secrets[]`. Without `secrets` no
+`ExternalSecret` is rendered, and `templates: []` adds no `spec.target.template`;
+both pass schema validation.
 
 ### Literal text and escaping
 
@@ -206,7 +215,11 @@ providers:
           value: "ref:secretsclaim:my-claim:user"   # pulled key
 ```
 
-A key that is neither pulled nor templated still fails the render. See
+A key that is neither pulled nor templated still fails the render for
+`ComponentClaim`, `OrgSettingsClaim` and `TfWorkspaceClaim`. `OrgWebhookClaim`
+resolves the ref but does not cross-check the key at render time, so a typo there
+is not caught by the render. Pulled keys containing `.` cannot be referenced (see
+[Reference syntax](#reference-syntax)). See
 [Secret references in `value`](../public/providers/github/org-settings.md#secret-references-in-value).
 
 ### Limits (v1)
