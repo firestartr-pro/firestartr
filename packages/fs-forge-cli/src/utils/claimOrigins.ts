@@ -4,7 +4,7 @@ import { isRecord } from './isRecord.js';
 import { serializeClaim } from '../claims/keyOrdering.js';
 
 /** Where a value in a claim `create` builds comes from. */
-export type FieldOrigin = 'flag' | 'schema-default' | 'derived' | 'org-default';
+type FieldOrigin = 'flag' | 'schema-default' | 'derived' | 'org-default';
 
 export interface ClaimField {
   path: string;
@@ -12,12 +12,12 @@ export interface ClaimField {
   origin: FieldOrigin;
 }
 
-export interface ClaimFieldInputs {
+interface ClaimFieldInputs {
   claim: Record<string, unknown>;
   /** Dotted paths of the flags the user passed on the command line. */
-  flagPaths?: readonly string[];
+  flagPaths: readonly string[];
   /** Dotted paths of the flags filled from a schema default. */
-  defaultPaths?: readonly string[];
+  defaultPaths: readonly string[];
   /** The claim with Claims-repo defaults applied; undefined without them. */
   merged?: Record<string, unknown>;
 }
@@ -38,16 +38,25 @@ function owns(path: string, owners: readonly string[]): boolean {
   });
 }
 
+interface Leaf {
+  /** The keys leading to the value, so a key containing a `.` stays one segment. */
+  segments: string[];
+  /** The leaf as `diffClaims` names it. */
+  path: string;
+  value: unknown;
+}
+
 /** Every leaf of a claim as `diffClaims` names it: arrays and empty objects are one field. */
-function leaves(value: unknown, prefix = ''): Array<[string, unknown]> {
+function leaves(value: unknown, segments: string[] = []): Leaf[] {
+  const path = segments.join('.');
   if (isRecord(value)) {
     const keys = Object.keys(value);
-    if (keys.length === 0 && prefix) return [[prefix, value]];
-    return keys.flatMap((key) =>
-      leaves(value[key], prefix ? `${prefix}.${key}` : key),
-    );
+    if (keys.length === 0 && segments.length > 0) {
+      return [{ segments, path, value }];
+    }
+    return keys.flatMap((key) => leaves(value[key], [...segments, key]));
   }
-  return [[prefix, value]];
+  return [{ segments, path, value }];
 }
 
 /**
@@ -56,10 +65,10 @@ function leaves(value: unknown, prefix = ''): Array<[string, unknown]> {
  * defaults add (only when `merged` is given).
  */
 export function claimFields(input: ClaimFieldInputs): ClaimField[] {
-  const { claim, flagPaths = [], defaultPaths = [], merged } = input;
-  const claimPaths = new Set(leaves(claim).map(([path]) => path));
+  const { claim, flagPaths, defaultPaths, merged } = input;
+  const claimPaths = new Set(leaves(claim).map(({ path }) => path));
 
-  return leaves(merged ?? claim).map(([path, value]) => {
+  return leaves(merged ?? claim).map(({ path, value }) => {
     if (!claimPaths.has(path) && merged) {
       return { path, value, origin: 'org-default' };
     }
@@ -96,13 +105,17 @@ export function annotateClaimFields(
   fields: readonly ClaimField[],
 ): string {
   const doc = YAML.parseDocument(serializeClaim(claim));
-  for (const field of fields) {
-    const path = field.path.split('.');
-    const node = doc.getIn(path, true) as Node | null | undefined;
+  const originByPath = new Map(
+    fields.map(({ path, origin }) => [path, origin] as const),
+  );
+  for (const { segments, path } of leaves(claim)) {
+    const origin = originByPath.get(path);
+    if (!origin) continue;
+    const node = doc.getIn(segments, true) as Node | null | undefined;
     if (YAML.isSeq(node)) {
-      setKeyComment(doc, path, field.origin);
+      setKeyComment(doc, segments, origin);
     } else if (node) {
-      node.comment = ` ${field.origin}`;
+      node.comment = ` ${origin}`;
     }
   }
   return doc.toString({ lineWidth: 120 });

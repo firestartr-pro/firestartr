@@ -69,6 +69,10 @@ export function emitCreateCommand(model: ClaimCommandModel): string {
   const hasFeatureReferences = commandFlags.some(
     (flag) => flag.path === 'providers.github.features.json',
   );
+  // `--feature` is the one flag whose name is not the claim path it writes.
+  const featureClaimPaths = hasFeatureReferences
+    ? ", { feature: 'providers.github.features' }"
+    : '';
   const specsSource = commandFlags.map(flagSpecToSource).join(',\n');
 
   return `import { Command, Flags } from '@oclif/core';
@@ -152,7 +156,10 @@ ${hasFeatureReferences ? "    for (const value of flags.feature ?? []) {\n      
         showDefaults: flags['show-defaults'],
         json: flags.json,
       },
-      origins: claimOriginFlags(flags as Record<string, unknown>, metadata),
+      origins: claimOriginFlags(
+        flags as Record<string, unknown>,
+        metadata${featureClaimPaths},
+      ),
       writeOutput: (output) => this.log(output),
       writeDiagnostic: (output) => process.stderr.write(output),
     });

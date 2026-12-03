@@ -10,7 +10,7 @@ describe('claimFields', () => {
       providers: {},
     };
 
-    expect(claimFields({ claim, flagPaths: ['name'] })).toEqual([
+    expect(claimFields({ claim, flagPaths: ['name'], defaultPaths: [] })).toEqual([
       { path: 'kind', value: 'GroupClaim', origin: 'derived' },
       { path: 'name', value: 'example', origin: 'flag' },
       { path: 'providers', value: {}, origin: 'derived' },
@@ -25,6 +25,7 @@ describe('claimFields', () => {
     expect(
       claimFields({
         claim,
+        flagPaths: [],
         defaultPaths: ['providers.github.privacy'],
       }),
     ).toEqual([
@@ -44,6 +45,7 @@ describe('claimFields', () => {
     expect(
       claimFields({
         claim,
+        flagPaths: [],
         defaultPaths: ['providers.argocd.chart.oci'],
       }),
     ).toEqual([
@@ -58,7 +60,7 @@ describe('claimFields', () => {
   it('labels a value the CLI added itself as derived', () => {
     const claim = { kind: 'GroupClaim' };
 
-    expect(claimFields({ claim })).toEqual([
+    expect(claimFields({ claim, flagPaths: [], defaultPaths: [] })).toEqual([
       { path: 'kind', value: 'GroupClaim', origin: 'derived' },
     ]);
   });
@@ -71,7 +73,7 @@ describe('claimFields', () => {
       platformOwner: 'group:platform',
     };
 
-    expect(claimFields({ claim, merged, flagPaths: ['name'] })).toEqual([
+    expect(claimFields({ claim, merged, flagPaths: ['name'], defaultPaths: [] })).toEqual([
       { path: 'kind', value: 'GroupClaim', origin: 'derived' },
       { path: 'name', value: 'example', origin: 'flag' },
       {
@@ -88,7 +90,7 @@ describe('claimFields', () => {
       providers: { github: { name: 'example', privacy: 'closed' } },
     };
 
-    expect(claimFields({ claim, merged })).toEqual([
+    expect(claimFields({ claim, merged, flagPaths: [], defaultPaths: [] })).toEqual([
       {
         path: 'providers.github.name',
         value: 'example',
@@ -105,7 +107,7 @@ describe('claimFields', () => {
   it('lets a raw JSON flag own every leaf under its path', () => {
     const claim = { annotations: { team: 'platform', zed: 'last' } };
 
-    expect(claimFields({ claim, flagPaths: ['annotations.json'] })).toEqual([
+    expect(claimFields({ claim, flagPaths: ['annotations.json'], defaultPaths: [] })).toEqual([
       { path: 'annotations.team', value: 'platform', origin: 'flag' },
       { path: 'annotations.zed', value: 'last', origin: 'flag' },
     ]);
@@ -114,7 +116,7 @@ describe('claimFields', () => {
   it('treats an array as one field', () => {
     const claim = { members: ['user:user_a', 'user:user_b'] };
 
-    expect(claimFields({ claim, flagPaths: ['members'] })).toEqual([
+    expect(claimFields({ claim, flagPaths: ['members'], defaultPaths: [] })).toEqual([
       {
         path: 'members',
         value: ['user:user_a', 'user:user_b'],
@@ -133,12 +135,29 @@ describe('annotateClaimFields', () => {
     };
 
     expect(
-      annotateClaimFields(claim, claimFields({ claim, flagPaths: ['name'] })),
+      annotateClaimFields(claim, claimFields({ claim, flagPaths: ['name'], defaultPaths: [] })),
     ).toBe(
       [
         'kind: GroupClaim # derived',
         'name: example # flag',
         'providers: {} # derived',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('labels a leaf whose key contains a dot', () => {
+    const claim = { annotations: { 'firestartr.dev/owner': 'team-a' } };
+
+    expect(
+      annotateClaimFields(
+        claim,
+        claimFields({ claim, flagPaths: ['annotations.json'], defaultPaths: [] }),
+      ),
+    ).toBe(
+      [
+        'annotations:',
+        '  firestartr.dev/owner: team-a # flag',
         '',
       ].join('\n'),
     );
@@ -150,7 +169,7 @@ describe('annotateClaimFields', () => {
     expect(
       annotateClaimFields(
         claim,
-        claimFields({ claim, flagPaths: ['members'] }),
+        claimFields({ claim, flagPaths: ['members'], defaultPaths: [] }),
       ),
     ).toBe(['members: # flag', '  - user:user_a', ''].join('\n'));
   });

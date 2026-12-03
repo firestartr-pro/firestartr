@@ -502,7 +502,9 @@ export default class CreateComponent extends Command {
         showDefaults: flags['show-defaults'],
         json: flags.json,
       },
-      origins: claimOriginFlags(flags as Record<string, unknown>, metadata),
+      origins: claimOriginFlags(flags as Record<string, unknown>, metadata, {
+        feature: 'providers.github.features',
+      }),
       writeOutput: (output) => this.log(output),
       writeDiagnostic: (output) => process.stderr.write(output),
     });

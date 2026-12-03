@@ -8,10 +8,7 @@ import {
   resolveClaimsRepository,
 } from '../context/resolve.js';
 import { annotateClaimFields, claimFields } from '../utils/claimOrigins.js';
-import {
-  formatUnifiedDiff,
-  formatUnifiedDiffText,
-} from '../utils/mutateClaim.js';
+import { formatUnifiedDiff } from '../utils/mutateClaim.js';
 import { withAuditTrail } from './auditIssue.js';
 import { publishClaimAndWait } from './publish.js';
 import { requireOrg, validatePresentation } from './support.js';
@@ -31,9 +28,9 @@ export interface ClaimCreationOptions extends AuditTrailOptions {
   stateRepos?: string[];
   path?: string;
   /** `--diff`, `--show-defaults` and `--json`. */
-  presentation?: ClaimPresentationOptions;
+  presentation: ClaimPresentationOptions;
   /** Which flag paths the user passed and which came from schema defaults. */
-  origins?: ClaimOriginFlags;
+  origins: ClaimOriginFlags;
   writeOutput: (output: string) => void;
   writeDiagnostic: (output: string) => void;
 }
@@ -51,10 +48,7 @@ function formatCreationDiff(
 ): string {
   if (json) return JSON.stringify({ fields }, undefined, 2);
   if (!merged) return formatUnifiedDiff({}, claim);
-  return formatUnifiedDiffText(
-    serializeClaim({}),
-    annotateClaimFields(merged, fields),
-  );
+  return formatUnifiedDiff({}, annotateClaimFields(merged, fields));
 }
 
 export async function runClaimCreation(
@@ -70,8 +64,8 @@ export async function runClaimCreation(
       waitForChecks = false,
       stateRepos,
       path,
-      presentation = {},
-      origins = { flagPaths: [], defaultPaths: [] },
+      presentation,
+      origins,
       writeOutput,
       writeDiagnostic,
     } = options;

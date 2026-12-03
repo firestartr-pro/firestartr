@@ -142,6 +142,8 @@ describe('runClaimCreation', () => {
       kind: 'ComponentClaim',
       name: 'new-component',
       claim,
+      presentation: {},
+      origins: { flagPaths: [], defaultPaths: [] },
       writeOutput: jest.fn(),
       writeDiagnostic: jest.fn(),
     });
@@ -164,6 +166,8 @@ describe('runClaimCreation', () => {
           claim: { kind, name: 'new-claim' },
           commit: true,
           path,
+          presentation: {},
+          origins: { flagPaths: [], defaultPaths: [] },
           writeOutput: jest.fn(),
           writeDiagnostic: jest.fn(),
         });
@@ -191,6 +195,8 @@ describe('runClaimCreation', () => {
             claim: { kind, name: 'new-claim' },
             commit: true,
             path,
+            presentation: {},
+            origins: { flagPaths: [], defaultPaths: [] },
             writeOutput: jest.fn(),
             writeDiagnostic: jest.fn(),
           }),

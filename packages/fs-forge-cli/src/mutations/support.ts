@@ -114,25 +114,32 @@ export function validatePresentation(
 }
 
 /** The part of oclif's `parse()` metadata that says where a flag value came from. */
-export interface ParsedFlagMetadata {
+interface ParsedFlagMetadata {
   flags?: Record<string, { setFromDefault?: boolean } | undefined>;
 }
 
 /**
  * Splits the parsed flags into the ones the user passed and the ones oclif
  * filled from a schema default, so a built claim can be attributed to its
- * origins.
+ * origins. `flagClaimPaths` maps a flag whose claim path is not its flag name
+ * (the generated `--feature`) to that path.
  */
 export function claimOriginFlags(
   flags: Record<string, unknown>,
   metadata: ParsedFlagMetadata,
+  flagClaimPaths: Record<string, string> = {},
 ): ClaimOriginFlags {
-  const defaultPaths = Object.entries(metadata.flags ?? {})
+  const defaultFlagNames = Object.entries(metadata.flags ?? {})
     .filter(([, entry]) => entry?.setFromDefault === true)
     .map(([name]) => name);
-  const fromDefault = new Set(defaultPaths);
-  const flagPaths = Object.keys(flags).filter((name) => !fromDefault.has(name));
-  return { flagPaths, defaultPaths };
+  const fromDefault = new Set(defaultFlagNames);
+  const claimPath = (flagName: string) => flagClaimPaths[flagName] ?? flagName;
+  return {
+    flagPaths: Object.keys(flags)
+      .filter((name) => !fromDefault.has(name))
+      .map(claimPath),
+    defaultPaths: defaultFlagNames.map(claimPath),
+  };
 }
 
 /**

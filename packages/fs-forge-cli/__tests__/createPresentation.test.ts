@@ -6,6 +6,7 @@ jest.mock('../src/github/index', () => ({
   createGitHubApi: jest.fn(),
 }));
 
+import CreateComponent from '../src/commands/create/component';
 import CreateGroup from '../src/commands/create/group';
 import { runClaimCreation } from '../src/mutations/creation';
 import { createGitHubApi } from '../src/github/index';
@@ -34,9 +35,16 @@ const MockCreateGitHubApi = createGitHubApi as unknown as jest.Mock;
 
 function mockClaimsRepo(defaultsYaml: string | null): MemoryGitHubApi {
   const api = new MemoryGitHubApi();
+  api.autoCompleteDispatches = true;
   const ref = { owner: 'my-org', repo: 'claims' };
   api.setDefaultBranch(ref, 'main');
   api.setBranchHeadSha(ref, 'main', 'base-sha');
+  api.setFile(
+    ref,
+    'claims-map.json',
+    JSON.stringify({ headers: { sha: 'map-sha' }, claims: {} }),
+    'map-file-sha',
+  );
   if (defaultsYaml) {
     api.setFile(ref, 'claims/claims_defaults.yaml', defaultsYaml);
   }
@@ -51,6 +59,7 @@ async function create(options: Partial<ClaimCreationOptions> = {}) {
     kind: 'GroupClaim',
     name: 'example',
     claim: GROUP_CLAIM,
+    presentation: {},
     origins: { flagPaths: ['name'], defaultPaths: [] },
     writeOutput: (output) => stdout.push(output),
     writeDiagnostic: (output) => stderr.push(output),
@@ -128,6 +137,28 @@ describe('create presentation', () => {
     expect(diagnostic).toContain('+ kind: GroupClaim # derived');
     expect(diagnostic).toContain('+ name: example # flag');
     expect(diagnostic).toContain('+ providers: {} # derived');
+    expect(diagnostic).toContain(
+      '+ platformOwner: group:firestartr-test-platform-team # org-default',
+    );
+  });
+
+  it('publishes the claim without org defaults with --commit --show-defaults', async () => {
+    const api = mockClaimsRepo(DEFAULTS_YAML);
+
+    const { result, stdout, diagnostic } = await create({
+      org: 'my-org',
+      commit: true,
+      presentation: { showDefaults: true },
+    });
+
+    expect(result.output).toBe(GROUP_YAML);
+    expect(stdout).toEqual([GROUP_YAML]);
+    expect(api.committed[0]).toEqual(
+      expect.objectContaining({
+        path: 'claims/groups/example.yaml',
+        content: GROUP_YAML,
+      }),
+    );
     expect(diagnostic).toContain(
       '+ platformOwner: group:firestartr-test-platform-team # org-default',
     );
@@ -214,6 +245,37 @@ describe('create presentation flags', () => {
         '',
       ].join('\n'),
     );
+  });
+
+  it('labels a --feature value as a flag through the generated command', async () => {
+    const { error, stderr } = await run(
+      CreateComponent,
+      '--name',
+      'demo',
+      '--owner',
+      'group:platform',
+      '--providers.github.name',
+      'demo',
+      '--providers.github.org',
+      'my-org',
+      '--providers.github.visibility',
+      'private',
+      '--providers.github.branchStrategy.name',
+      'gitflow',
+      '--feature',
+      'my-feat@1.0.0:{}',
+      '--diff',
+      '--json',
+    );
+
+    expect(error).toBeUndefined();
+    const fields: Array<{ path: string; origin: string }> = JSON.parse(
+      stderr,
+    ).fields;
+    expect(
+      fields.find((field) => field.path === 'providers.github.features')
+        ?.origin,
+    ).toBe('flag');
   });
 
   it('tells a passed flag from an org default through the generated command', async () => {
