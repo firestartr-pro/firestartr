@@ -62,6 +62,8 @@ on:
         required: false
       GITHUB_DOCKER_REGISTRY_CREDS:
         required: false
+      TEST_DAGGER_CLOUD_TOKEN:
+        required: false
 
 permissions:
   id-token: write
@@ -73,6 +75,7 @@ jobs:
     environment: ${{ inputs.type }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_DOCKER_REGISTRY_CREDS || github.token }}
+      DAGGER_CLOUD_TOKEN: ${{ secrets.TEST_DAGGER_CLOUD_TOKEN }}
     runs-on: ${{ fromJSON(inputs.runs_on || '["ubuntu-24.04"]') }}
     steps:
       - name: Configure AWS Credentials
