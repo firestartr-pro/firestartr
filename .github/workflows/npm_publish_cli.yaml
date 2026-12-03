@@ -56,6 +56,11 @@ jobs:
             const script = require('./.github/scripts/update-package-json-version.cjs');
             return script({core});
 
+      # The script only edits packages/cli/package.json. Sync the lockfile entry
+      # of the workspace too, or the lockfile-in-sync check fails on the bump PR.
+      - name: Sync package-lock.json
+        run: npm install --package-lock-only --ignore-scripts
+
       - name: Install CLI dependencies
         working-directory: packages/cli
         run: npm ci
