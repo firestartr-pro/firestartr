@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.3.0](https://github.com/firestartr-pro/firestartr/compare/v3.2.0...v3.3.0) (2026-12-04)
+
+
+### Features
+
+* **cdk8s_renderer:** escape literal ${{ and {{ in SecretsClaim templates ([#320](https://github.com/firestartr-pro/firestartr/issues/320)) ([d4a3638](https://github.com/firestartr-pro/firestartr/commit/d4a3638163f5a6f0be05b91ba422b908a3352062))
+* **cdk8s_renderer:** let other claims reference templated SecretsClaim keys ([#318](https://github.com/firestartr-pro/firestartr/issues/318)) ([8b01410](https://github.com/firestartr-pro/firestartr/commit/8b0141001d0136609e770b6aad948cc1d32339ec))
+* **cdk8s_renderer:** support externalSecrets.templates in SecretsClaim ([#305](https://github.com/firestartr-pro/firestartr/issues/305)) ([1c457e2](https://github.com/firestartr-pro/firestartr/commit/1c457e298e1dcdd9901eedd2cc01c6732e86c625))
+* **cdk8s_renderer:** support remoteRef.property in SecretsClaim external secrets ([#284](https://github.com/firestartr-pro/firestartr/issues/284)) ([99af40e](https://github.com/firestartr-pro/firestartr/commit/99af40e69a17a522c45130e5e8d0907cbf0aa4c8))
+* **fs-forge-cli:** support OrgRulesetClaim and pin claims schemas to 3.2.0 ([#283](https://github.com/firestartr-pro/firestartr/issues/283)) ([6a6a71e](https://github.com/firestartr-pro/firestartr/commit/6a6a71e9da002509f476a9aef7955f33f81b6ddb))
+
 ## [3.2.0](https://github.com/firestartr-pro/firestartr/compare/v3.1.1...v3.2.0) (2026-11-26)
 
 
