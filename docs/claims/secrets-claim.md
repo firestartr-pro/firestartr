@@ -178,10 +178,8 @@ Only the `${{` opener is special.
 | `$${{ ref:secretsclaim:my-claim:user }}` | the literal `${{ ref:secretsclaim:my-claim:user }}`, not resolved and not validated |
 | `{{ something }}` | the literal `{{ something }}` |
 
-> The `$${{` escape is the renderer's own choice. It is not yet agreed with the
-> reference alignment in
-> [prefapp/gitops-k8s#1654](https://github.com/prefapp/gitops-k8s/issues/1654)
-> and may change.
+> The `$${{` escape is the renderer's own choice. It is not yet agreed as part
+> of the shared reference syntax and may change.
 
 ### Rendering fails when
 

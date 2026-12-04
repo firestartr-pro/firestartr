@@ -128,8 +128,8 @@ Rules:
   without `templates[]` renders as before.
 - Only `${{` is special. `${VAR}` passes through, `$${{` writes a literal `${{`
   (not resolved or validated), and any other `{{` in the text is kept literally.
-  The `$${{` escape is not yet agreed with
-  [prefapp/gitops-k8s#1654](https://github.com/prefapp/gitops-k8s/issues/1654).
+  The `$${{` escape is not yet agreed as part of the shared reference syntax
+  and may change.
 - Other claims reference a templated key like a pulled one, for example
   `value: "ref:secretsclaim:my-claim:dsn"`. A missing key fails the render for
   `ComponentClaim`, `OrgSettingsClaim` and `TfWorkspaceClaim`; `OrgWebhookClaim`

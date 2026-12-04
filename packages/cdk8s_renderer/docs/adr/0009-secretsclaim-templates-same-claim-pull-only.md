@@ -9,9 +9,8 @@ direction and to refs to the claim being rendered.
   against that one target Secret. A ref to another claim, or to a key that is
   not in `secrets[]`, fails the render (`validations/secretsClaimTemplates.ts`)
   instead of leaving a value unresolved. Cross-claim refs need a shared
-  reference grammar (the optional `<namespace>/<name>` segment is still open in
-  prefapp/gitops-k8s#1654) and are left to a later decision. Templates cannot
-  reference other templates.
+  reference grammar (the optional `<namespace>/<name>` segment is still open)
+  and are left to a later decision. Templates cannot reference other templates.
 - **Pull only.** `pushSecrets[].template` stays accepted by the schema and
   unrendered. Push has a different lifecycle (generator, remote key) and is out
   of scope.
@@ -28,7 +27,7 @@ direction and to refs to the claim being rendered.
 - **Escaping.** Only `${{` is special; `${VAR}` passes through. `$${{` writes a
   literal `${{` and any other `{{` is emitted as `{{ "{{" }}`, since the
   operator evaluates static text too. The `$${{` form is this renderer's choice
-  and is not yet agreed with prefapp/gitops-k8s#1654; the tokenizer in
+  and is not yet agreed as part of the shared reference syntax; the tokenizer in
   `charts/secrets/templateInterpolation.ts` is the one place to change.
 
 Not yet verified on a cluster: `Merge` keeping pulled keys and the operator
