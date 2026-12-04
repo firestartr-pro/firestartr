@@ -57,8 +57,8 @@ export default {
               secretName: {
                 type: 'string',
                 description:
-                  'Key name in the target Secret. Same allowed characters as secrets[].secretName.',
-                pattern: '^([a-zA-Z0-9._-]+)$',
+                  'Key name in the target Secret. Only letters, digits, hyphens and underscores, so other claims can reference it with ref:secretsclaim:<claim>:<key>.',
+                pattern: '^([a-zA-Z0-9_-]+)$',
               },
               value: {
                 type: 'string',

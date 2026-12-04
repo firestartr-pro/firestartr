@@ -181,6 +181,29 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
       await expect(renderExternalSecret()).rejects.toThrow(error);
     });
 
+    it.each([
+      { name: 'absent', value: {} },
+      { name: 'empty', value: { secrets: [] } },
+    ])(
+      'templates with secrets[] $name, even with pushSecrets[]',
+      async ({ value }) => {
+        await context.applyPatches('secret_a', [
+          {
+            op: 'replace',
+            path: EXTERNAL_SECRETS_PATH,
+            value: {
+              ...value,
+              templates: [{ secretName: 'dsn', value: 'static' }],
+            },
+          },
+        ]);
+
+        await expect(renderExternalSecret()).rejects.toThrow(
+          /SecretsClaim\/secret_a: externalSecrets.templates\[\] needs at least one entry in externalSecrets.secrets\[\]/,
+        );
+      },
+    );
+
     it('lets a template reuse a pushSecrets[] name', async () => {
       await patchExternalSecrets(
         ['user'],
@@ -195,17 +218,17 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
     });
   });
 
-  it('validates templates[] against the claim schema', async () => {
-    await patchExternalSecrets(
-      ['user'],
-      [{ secretName: 'bad key!', value: 'x' }],
-    );
+  it.each(['bad key!', 'app.dsn'])(
+    'rejects the template name %p in the claim schema',
+    async (secretName) => {
+      await patchExternalSecrets(['user'], [{ secretName, value: 'x' }]);
 
-    const result = await validateClaimAgainstSchema({
-      claimPath: await context.getFilePath('secret_a'),
-      schemaType: 'SecretsClaim',
-    });
+      const result = await validateClaimAgainstSchema({
+        claimPath: await context.getFilePath('secret_a'),
+        schemaType: 'SecretsClaim',
+      });
 
-    expect(result.valid).toBe(false);
-  });
+      expect(result.valid).toBe(false);
+    },
+  );
 });

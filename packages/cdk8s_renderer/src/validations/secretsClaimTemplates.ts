@@ -10,6 +10,8 @@ const FORBIDDEN_TEMPLATE_NAMES = new Set(['__proto__']);
 /**
  * Fails the render when a SecretsClaim `externalSecrets.templates[]` entry
  * would produce a wrong or missing key in the target Secret:
+ * - the claim pulls no `externalSecrets.secrets[]`, so no ExternalSecret
+ *   renders the templates (or there is nothing for them to compose);
  * - its `secretName` repeats another template or a pulled `secretName`;
  * - its `secretName` is one cdk8s cannot serialize;
  * - a `${{ ref:secretsclaim:<claim>:<key> }}` in its `value` points at
@@ -35,6 +37,12 @@ export function validateSecretsClaimTemplates(renderClaims: RenderClaims) {
     );
     const templateKeys = new Set<string>();
     const prefix = `SecretsClaim/${claim.name}`;
+
+    if (pulledKeys.size === 0) {
+      throw new Error(
+        `${prefix}: externalSecrets.templates[] needs at least one entry in externalSecrets.secrets[]`,
+      );
+    }
 
     for (const { secretName, value } of templates) {
       const where = `${prefix} template '${secretName}'`;
