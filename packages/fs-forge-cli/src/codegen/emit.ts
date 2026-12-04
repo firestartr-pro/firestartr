@@ -69,6 +69,10 @@ export function emitCreateCommand(model: ClaimCommandModel): string {
   const hasFeatureReferences = commandFlags.some(
     (flag) => flag.path === 'providers.github.features.json',
   );
+  // `--feature` is the one flag whose name is not the claim path it writes.
+  const featureClaimPaths = hasFeatureReferences
+    ? ", { feature: 'providers.github.features' }"
+    : '';
   const specsSource = commandFlags.map(flagSpecToSource).join(',\n');
 
   return `import { Command, Flags } from '@oclif/core';
@@ -81,6 +85,7 @@ import {
   AUDIT_TRAIL_FLAGS,
   MUTATION_CONTROL_FLAGS,
   auditTrailOptions,
+  claimOriginFlags,
 } from '../../mutations/support.js';
 import { createClaimValidator } from '../../utils/ajvValidation.js';
 import { buildClaimFromFlags } from '../../utils/buildClaim.js';
@@ -100,6 +105,9 @@ ${specsSource},
     ...runtimeFlags(Create${kindName}.FLAG_SPECS),
 ${hasFeatureReferences ? "  feature: Flags.string({ description: 'Attach a Feature reference offline; validates claim shape only', multiple: true })," : ''}
     org: MUTATION_CONTROL_FLAGS.org,
+    diff: MUTATION_CONTROL_FLAGS.diff,
+    'show-defaults': MUTATION_CONTROL_FLAGS['show-defaults'],
+    json: MUTATION_CONTROL_FLAGS.json,
     commit: MUTATION_CONTROL_FLAGS.commit,
     'wait-for-checks': MUTATION_CONTROL_FLAGS['wait-for-checks'],
     'state-repos': MUTATION_CONTROL_FLAGS['state-repos'],
@@ -112,7 +120,7 @@ ${hasFeatureReferences ? "  feature: Flags.string({ description: 'Attach a Featu
   ];
 
   async run(): Promise<void> {
-    const { flags } = await this.parse(Create${kindName});
+    const { flags, metadata } = await this.parse(Create${kindName});
 
     assertCreatePath('${kind}', flags.commit, flags.path);
 
@@ -143,6 +151,15 @@ ${hasFeatureReferences ? "    for (const value of flags.feature ?? []) {\n      
         : undefined,
       ...auditTrailOptions(flags),
       path: flags.path,
+      presentation: {
+        diff: flags.diff,
+        showDefaults: flags['show-defaults'],
+        json: flags.json,
+      },
+      origins: claimOriginFlags(
+        flags as Record<string, unknown>,
+        metadata${featureClaimPaths},
+      ),
       writeOutput: (output) => this.log(output),
       writeDiagnostic: (output) => process.stderr.write(output),
     });

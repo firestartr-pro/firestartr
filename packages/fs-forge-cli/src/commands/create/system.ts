@@ -8,6 +8,7 @@ import {
   AUDIT_TRAIL_FLAGS,
   MUTATION_CONTROL_FLAGS,
   auditTrailOptions,
+  claimOriginFlags,
 } from '../../mutations/support.js';
 import { createClaimValidator } from '../../utils/ajvValidation.js';
 import { buildClaimFromFlags } from '../../utils/buildClaim.js';
@@ -100,6 +101,9 @@ export default class CreateSystem extends Command {
     ...runtimeFlags(CreateSystem.FLAG_SPECS),
 
     org: MUTATION_CONTROL_FLAGS.org,
+    diff: MUTATION_CONTROL_FLAGS.diff,
+    'show-defaults': MUTATION_CONTROL_FLAGS['show-defaults'],
+    json: MUTATION_CONTROL_FLAGS.json,
     commit: MUTATION_CONTROL_FLAGS.commit,
     'wait-for-checks': MUTATION_CONTROL_FLAGS['wait-for-checks'],
     'state-repos': MUTATION_CONTROL_FLAGS['state-repos'],
@@ -112,7 +116,7 @@ export default class CreateSystem extends Command {
   static examples = ['<%= config.bin %> <%= command.id %> --name example'];
 
   async run(): Promise<void> {
-    const { flags } = await this.parse(CreateSystem);
+    const { flags, metadata } = await this.parse(CreateSystem);
 
     assertCreatePath('SystemClaim', flags.commit, flags.path);
 
@@ -144,6 +148,12 @@ export default class CreateSystem extends Command {
           : undefined,
       ...auditTrailOptions(flags),
       path: flags.path,
+      presentation: {
+        diff: flags.diff,
+        showDefaults: flags['show-defaults'],
+        json: flags.json,
+      },
+      origins: claimOriginFlags(flags as Record<string, unknown>, metadata),
       writeOutput: (output) => this.log(output),
       writeDiagnostic: (output) => process.stderr.write(output),
     });

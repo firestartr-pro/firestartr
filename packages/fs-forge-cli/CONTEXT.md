@@ -109,8 +109,17 @@ A core design property of the `create` commands: given the same flags, the
 CLI must always produce the same claim YAML — no randomness, no network calls
 during claim construction. Does not apply to `edit` or to the explicit
 `create --commit` publish step, which are inherently network-bound.
-Defaults from the claims repo are intentionally not applied during `create` —
-use `defaults apply` or let `edit` fill them automatically.
+Defaults from the claims repo are never applied to the claim `create` prints
+or commits. `create --show-defaults` fetches them only to preview what the
+renderer will add (ADR 0005); `edit` fills them automatically.
+
+**Field origin**:
+Where a value in a `create` preview comes from: `flag` (the user passed it),
+`schema-default` (the claim schema's default for a field the user left out),
+`derived` (set by the CLI itself, such as `kind`), or `org-default` (the
+claims repo's Defaults file). `org-default` values are previewed only; the
+renderer applies them, the claim never carries them.
+_Avoid_: silent default
 
 **Feature**:
 A versioned platform capability published with configuration metadata and documentation.

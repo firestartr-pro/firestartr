@@ -1847,6 +1847,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -2552,6 +2570,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -3143,6 +3179,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -3440,6 +3494,24 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
         },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
@@ -3813,6 +3885,24 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
         },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
@@ -4370,6 +4460,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -4901,6 +5009,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -5270,6 +5396,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -5581,6 +5725,24 @@
           "hasDynamicHelp": false,
           "multiple": false,
           "type": "option"
+        },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
         },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
@@ -5957,6 +6119,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -6326,6 +6506,24 @@
           "multiple": false,
           "type": "option"
         },
+        "diff": {
+          "description": "Print the claim diff to stderr",
+          "name": "diff",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "show-defaults": {
+          "description": "Show defaults-filled fields in the diff (implies --diff)",
+          "name": "show-defaults",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "json": {
+          "description": "Print the diff as JSON (requires --diff or --show-defaults)",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
         "commit": {
           "description": "Commit the claim and run the unattended provision workflow: open a PR, wait for verification, merge it, dispatch hydration, wait for it to finish, and merge the resulting second PR.",
           "name": "commit",
@@ -6628,6 +6826,172 @@
         "show.js"
       ]
     },
+    "diagram:print": {
+      "aliases": [],
+      "args": {},
+      "description": "Render an arbitrary relation graph (nodes/edges JSON) as a tree, using the same graphics as `discovery map`",
+      "examples": [
+        "<%= config.bin %> <%= command.id %> --file graph.json",
+        "cat graph.json | <%= config.bin %> <%= command.id %>",
+        "<%= config.bin %> <%= command.id %> --file graph.json --ascii"
+      ],
+      "flags": {
+        "file": {
+          "char": "f",
+          "description": "Path to a JSON file with a relation graph ({ nodes, edges }); reads stdin if omitted",
+          "name": "file",
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "ascii": {
+          "description": "Use ASCII icons instead of emoji",
+          "name": "ascii",
+          "allowNo": false,
+          "type": "boolean"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "diagram:print",
+      "pluginAlias": "@firestartr/fs-forge-cli",
+      "pluginName": "@firestartr/fs-forge-cli",
+      "pluginType": "core",
+      "strict": true,
+      "enableJsonFlag": false,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "diagram",
+        "print.js"
+      ]
+    },
+    "kinds:show": {
+      "aliases": [],
+      "args": {
+        "kind": {
+          "description": "Claim kind (short ID; full *Claim names remain supported)",
+          "name": "kind",
+          "options": [
+            "argodeploy",
+            "ArgoDeployClaim",
+            "component",
+            "ComponentClaim",
+            "domain",
+            "DomainClaim",
+            "group",
+            "GroupClaim",
+            "orgruleset",
+            "OrgRulesetClaim",
+            "orgsettings",
+            "OrgSettingsClaim",
+            "orgwebhook",
+            "OrgWebhookClaim",
+            "secrets",
+            "SecretsClaim",
+            "system",
+            "SystemClaim",
+            "tfworkspace",
+            "TFWorkspaceClaim",
+            "user",
+            "UserClaim"
+          ],
+          "required": true
+        }
+      },
+      "description": "Show what one claim kind supports",
+      "examples": [
+        "<%= config.bin %> <%= command.id %> component",
+        "<%= config.bin %> <%= command.id %> ComponentClaim --json"
+      ],
+      "flags": {
+        "json": {
+          "description": "Output as JSON",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "kinds:show",
+      "pluginAlias": "@firestartr/fs-forge-cli",
+      "pluginName": "@firestartr/fs-forge-cli",
+      "pluginType": "core",
+      "strict": true,
+      "enableJsonFlag": false,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "kinds",
+        "show.js"
+      ]
+    },
+    "schema:list": {
+      "aliases": [],
+      "args": {},
+      "description": "List machine-readable fs-forge output contracts",
+      "examples": [
+        "<%= config.bin %> <%= command.id %>",
+        "<%= config.bin %> <%= command.id %> --json"
+      ],
+      "flags": {
+        "json": {
+          "description": "Output as JSON",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "schema:list",
+      "pluginAlias": "@firestartr/fs-forge-cli",
+      "pluginName": "@firestartr/fs-forge-cli",
+      "pluginType": "core",
+      "strict": true,
+      "enableJsonFlag": false,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "schema",
+        "list.js"
+      ]
+    },
+    "schema:show": {
+      "aliases": [],
+      "args": {
+        "name": {
+          "description": "Contract name",
+          "name": "name",
+          "required": true
+        }
+      },
+      "description": "Print a machine-readable output contract verbatim",
+      "examples": [
+        "<%= config.bin %> <%= command.id %> CommandHelpJson",
+        "<%= config.bin %> <%= command.id %> RelationGraph"
+      ],
+      "flags": {},
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "schema:show",
+      "pluginAlias": "@firestartr/fs-forge-cli",
+      "pluginName": "@firestartr/fs-forge-cli",
+      "pluginType": "core",
+      "strict": true,
+      "enableJsonFlag": false,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "schema",
+        "show.js"
+      ]
+    },
     "discovery:map": {
       "aliases": [],
       "args": {},
@@ -6792,47 +7156,6 @@
         "commands",
         "discovery",
         "org-elements.js"
-      ]
-    },
-    "diagram:print": {
-      "aliases": [],
-      "args": {},
-      "description": "Render an arbitrary relation graph (nodes/edges JSON) as a tree, using the same graphics as `discovery map`",
-      "examples": [
-        "<%= config.bin %> <%= command.id %> --file graph.json",
-        "cat graph.json | <%= config.bin %> <%= command.id %>",
-        "<%= config.bin %> <%= command.id %> --file graph.json --ascii"
-      ],
-      "flags": {
-        "file": {
-          "char": "f",
-          "description": "Path to a JSON file with a relation graph ({ nodes, edges }); reads stdin if omitted",
-          "name": "file",
-          "hasDynamicHelp": false,
-          "multiple": false,
-          "type": "option"
-        },
-        "ascii": {
-          "description": "Use ASCII icons instead of emoji",
-          "name": "ascii",
-          "allowNo": false,
-          "type": "boolean"
-        }
-      },
-      "hasDynamicHelp": false,
-      "hiddenAliases": [],
-      "id": "diagram:print",
-      "pluginAlias": "@firestartr/fs-forge-cli",
-      "pluginName": "@firestartr/fs-forge-cli",
-      "pluginType": "core",
-      "strict": true,
-      "enableJsonFlag": false,
-      "isESM": true,
-      "relativePath": [
-        "dist",
-        "commands",
-        "diagram",
-        "print.js"
       ]
     },
     "features:add": {
@@ -7501,131 +7824,6 @@
         "commands",
         "features",
         "remove.js"
-      ]
-    },
-    "kinds:show": {
-      "aliases": [],
-      "args": {
-        "kind": {
-          "description": "Claim kind (short ID; full *Claim names remain supported)",
-          "name": "kind",
-          "options": [
-            "argodeploy",
-            "ArgoDeployClaim",
-            "component",
-            "ComponentClaim",
-            "domain",
-            "DomainClaim",
-            "group",
-            "GroupClaim",
-            "orgruleset",
-            "OrgRulesetClaim",
-            "orgsettings",
-            "OrgSettingsClaim",
-            "orgwebhook",
-            "OrgWebhookClaim",
-            "secrets",
-            "SecretsClaim",
-            "system",
-            "SystemClaim",
-            "tfworkspace",
-            "TFWorkspaceClaim",
-            "user",
-            "UserClaim"
-          ],
-          "required": true
-        }
-      },
-      "description": "Show what one claim kind supports",
-      "examples": [
-        "<%= config.bin %> <%= command.id %> component",
-        "<%= config.bin %> <%= command.id %> ComponentClaim --json"
-      ],
-      "flags": {
-        "json": {
-          "description": "Output as JSON",
-          "name": "json",
-          "allowNo": false,
-          "type": "boolean"
-        }
-      },
-      "hasDynamicHelp": false,
-      "hiddenAliases": [],
-      "id": "kinds:show",
-      "pluginAlias": "@firestartr/fs-forge-cli",
-      "pluginName": "@firestartr/fs-forge-cli",
-      "pluginType": "core",
-      "strict": true,
-      "enableJsonFlag": false,
-      "isESM": true,
-      "relativePath": [
-        "dist",
-        "commands",
-        "kinds",
-        "show.js"
-      ]
-    },
-    "schema:list": {
-      "aliases": [],
-      "args": {},
-      "description": "List machine-readable fs-forge output contracts",
-      "examples": [
-        "<%= config.bin %> <%= command.id %>",
-        "<%= config.bin %> <%= command.id %> --json"
-      ],
-      "flags": {
-        "json": {
-          "description": "Output as JSON",
-          "name": "json",
-          "allowNo": false,
-          "type": "boolean"
-        }
-      },
-      "hasDynamicHelp": false,
-      "hiddenAliases": [],
-      "id": "schema:list",
-      "pluginAlias": "@firestartr/fs-forge-cli",
-      "pluginName": "@firestartr/fs-forge-cli",
-      "pluginType": "core",
-      "strict": true,
-      "enableJsonFlag": false,
-      "isESM": true,
-      "relativePath": [
-        "dist",
-        "commands",
-        "schema",
-        "list.js"
-      ]
-    },
-    "schema:show": {
-      "aliases": [],
-      "args": {
-        "name": {
-          "description": "Contract name",
-          "name": "name",
-          "required": true
-        }
-      },
-      "description": "Print a machine-readable output contract verbatim",
-      "examples": [
-        "<%= config.bin %> <%= command.id %> CommandHelpJson",
-        "<%= config.bin %> <%= command.id %> RelationGraph"
-      ],
-      "flags": {},
-      "hasDynamicHelp": false,
-      "hiddenAliases": [],
-      "id": "schema:show",
-      "pluginAlias": "@firestartr/fs-forge-cli",
-      "pluginName": "@firestartr/fs-forge-cli",
-      "pluginType": "core",
-      "strict": true,
-      "enableJsonFlag": false,
-      "isESM": true,
-      "relativePath": [
-        "dist",
-        "commands",
-        "schema",
-        "show.js"
       ]
     }
   },

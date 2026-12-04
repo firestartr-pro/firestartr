@@ -250,13 +250,18 @@ function diffLines(a: string[], b: string[]): LineOp[] {
  * dotted-path list alongside it — the rendered document already reads as
  * "the full claim, with changes highlighted", so a second block would only
  * repeat the same content.
+ *
+ * Either side may be given as YAML when it is already rendered, e.g. the
+ * annotated claim `create --show-defaults` diffs.
  */
 export function formatUnifiedDiff(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
+  before: Record<string, unknown> | string,
+  after: Record<string, unknown> | string,
 ): string {
-  const beforeYaml = serializeClaim(before).trimEnd();
-  const afterYaml = serializeClaim(after).trimEnd();
+  const render = (subject: Record<string, unknown> | string) =>
+    (typeof subject === 'string' ? subject : serializeClaim(subject)).trimEnd();
+  const beforeYaml = render(before);
+  const afterYaml = render(after);
   if (beforeYaml === afterYaml) return 'No changes';
   return diffLines(beforeYaml.split('\n'), afterYaml.split('\n'))
     .map((op) =>
