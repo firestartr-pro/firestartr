@@ -372,7 +372,7 @@ function getClaimReferences(claim: string, honorEscapes = false) {
 // `$${{` is the escape for a literal `${{` (see secrets/templateInterpolation),
 // so what follows it is plain text and must not be read as a reference.
 function withoutEscapedOpeners(value: string): string {
-  return value.replace(/\$\$\{\{/g, '');
+  return value.replace(/\$\$\{\{/g, '\u0000');
 }
 
 function resolveFirestartrRef(reference: string) {
