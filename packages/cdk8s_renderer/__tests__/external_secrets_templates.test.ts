@@ -121,6 +121,20 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
         '{{ "{{" }} .Env }} {{ index . "token" }}',
       );
     });
+
+    it('escapes a lone { right before a ref so it does not fuse into {{{', async () => {
+      const out = await renderValue(`{${ref('token')}}`);
+
+      expect(out).toBe('{{ "{" }}{{ index . "token" }}}');
+      expect(out).not.toContain('{{{');
+    });
+
+    it('escapes an odd run of braces right before a ref', async () => {
+      const out = await renderValue(`{{{${ref('token')}}}}`);
+
+      expect(out).toBe('{{ "{{" }}{{ "{" }}{{ index . "token" }}}}}');
+      expect(out).not.toContain('{{{');
+    });
   });
 
   it('renders several templates sharing ingredients', async () => {
