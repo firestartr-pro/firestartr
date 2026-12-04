@@ -709,6 +709,17 @@ function isOtherInstance(expected: any, current: any): boolean {
   return !!expectedUid && !!currentUid && expectedUid !== currentUid;
 }
 
+/**
+ * JSON Patch `test` op that makes the API server reject the patch when the CR
+ * under that name is no longer the instance the caller holds. It closes the
+ * gap between the GET and the PATCH, where the CR can be recreated.
+ * Kubernetes answers a failed `test` with 422; the caller re-reads the CR.
+ */
+function uidPreconditionOps(expected: any): any[] {
+  const uid = expected?.metadata?.uid;
+  return uid ? [{ op: 'test', path: '/metadata/uid', value: uid }] : [];
+}
+
 export async function upsertFinalizer(
   kind: string,
   namespace: string,
@@ -756,6 +767,7 @@ export async function upsertFinalizer(
 
     const newFinalizers = [...currentFinalizers, finalizer];
     const body = JSON.stringify([
+      ...uidPreconditionOps(item),
       {
         op: 'add',
         path: '/metadata/finalizers',
@@ -778,9 +790,11 @@ export async function upsertFinalizer(
       return patchResp.json();
     }
 
-    if (patchResp.status === 409) {
+    // 409: concurrent write. 422: the uid test failed, so the CR was
+    // recreated; the next GET sees the new uid and drops the write.
+    if (patchResp.status === 409 || patchResp.status === 422) {
       log.debug(
-        `Conflict upserting finalizer '${finalizer}' for '${kind}/${item.metadata.name}' (attempt ${attempt + 1}), retrying.`,
+        `Conflict (${patchResp.status}) upserting finalizer '${finalizer}' for '${kind}/${item.metadata.name}' (attempt ${attempt + 1}), retrying.`,
       );
       continue;
     }
@@ -854,6 +868,7 @@ export async function unsetFinalizer(
       (f: string) => f !== finalizer,
     );
     const body = JSON.stringify([
+      ...uidPreconditionOps(itemObj),
       {
         op: 'replace',
         path: '/metadata/finalizers',
@@ -876,9 +891,11 @@ export async function unsetFinalizer(
       return patchResp.json();
     }
 
-    if (patchResp.status === 409) {
+    // 409: concurrent write. 422: the uid test failed, so the CR was
+    // recreated; the next GET sees the new uid and drops the write.
+    if (patchResp.status === 409 || patchResp.status === 422) {
       log.debug(
-        `Conflict unsetting finalizer '${finalizer}' for '${kind}/${name}' (attempt ${attempt + 1}), retrying.`,
+        `Conflict (${patchResp.status}) unsetting finalizer '${finalizer}' for '${kind}/${name}' (attempt ${attempt + 1}), retrying.`,
       );
       continue;
     }

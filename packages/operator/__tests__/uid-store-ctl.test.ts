@@ -106,4 +106,45 @@ describe('finalizer writes on a recreated CR', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][1].method).toBe('PATCH');
   });
+
+  it('guards the PATCH with an atomic test on metadata.uid', async () => {
+    current('uid-A', []);
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+
+    await upsertFinalizer(
+      'FirestartrGithubGroup',
+      'default',
+      cr('uid-A'),
+      'firestartr.dev/finalizer',
+    );
+
+    const patch = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(patch[0]).toEqual({
+      op: 'test',
+      path: '/metadata/uid',
+      value: 'uid-A',
+    });
+  });
+
+  it('drops the write when the CR is recreated between the GET and the PATCH', async () => {
+    current('uid-A', ['firestartr.dev/finalizer']);
+    // the uid test fails: the API server answers 422
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 422,
+      statusText: 'Unprocessable Entity',
+    });
+    current('uid-B', ['firestartr.dev/finalizer']);
+
+    await unsetFinalizer(
+      'FirestartrGithubGroup',
+      'default',
+      cr('uid-A'),
+      'firestartr.dev/finalizer',
+    );
+
+    // GET, rejected PATCH, GET that sees the new uid; no second PATCH
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][1].method).toBe('GET');
+  });
 });
