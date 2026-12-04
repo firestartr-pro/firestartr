@@ -84,6 +84,59 @@ describe('SecretsClaim externalSecrets.templates[]', () => {
     });
   });
 
+  describe('escaping', () => {
+    async function renderValue(value: string, secrets = ['token']) {
+      await patchExternalSecrets(secrets, [{ secretName: 'out', value }]);
+
+      return (await renderExternalSecret()).spec.target.template.data.out;
+    }
+
+    it('passes a single-brace ${VAR} through next to a ref', async () => {
+      expect(
+        await renderValue(`export CACHE=\${HOME}/cache TOKEN=${ref('token')}`),
+      ).toBe('export CACHE=${HOME}/cache TOKEN={{ index . "token" }}');
+    });
+
+    it('produces a literal ${{ with $${{', async () => {
+      expect(await renderValue('echo $${{ not a ref }}')).toBe(
+        'echo ${{ "{{" }} not a ref }}',
+      );
+    });
+
+    it('does not read an escaped ref as a ref', async () => {
+      // `other` is not declared in secrets[], yet the render must not fail.
+      expect(await renderValue('$${{ ref:secretsclaim:secret_a:other }}')).toBe(
+        '${{ "{{" }} ref:secretsclaim:secret_a:other }}',
+      );
+    });
+
+    it('does not load a claim for an escaped legacy secret ref', async () => {
+      expect(await renderValue('$${{ secret:missing.token }}')).toBe(
+        '${{ "{{" }} secret:missing.token }}',
+      );
+    });
+
+    it('escapes a stray {{ in static text so it is never evaluated', async () => {
+      expect(await renderValue(`{{ .Env }} ${ref('token')}`)).toBe(
+        '{{ "{{" }} .Env }} {{ index . "token" }}',
+      );
+    });
+
+    it('escapes a lone { right before a ref so it does not fuse into {{{', async () => {
+      const out = await renderValue(`{${ref('token')}}`);
+
+      expect(out).toBe('{{ "{" }}{{ index . "token" }}}');
+      expect(out).not.toContain('{{{');
+    });
+
+    it('escapes an odd run of braces right before a ref', async () => {
+      const out = await renderValue(`{{{${ref('token')}}}}`);
+
+      expect(out).toBe('{{ "{{" }}{{ "{" }}{{ index . "token" }}}}}');
+      expect(out).not.toContain('{{{');
+    });
+  });
+
   it('renders several templates sharing ingredients', async () => {
     await patchExternalSecrets(
       ['mq_user', 'mq_pass'],
