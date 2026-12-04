@@ -69,7 +69,12 @@ describe('finalizer writes on a recreated CR', () => {
   it('does not remove the finalizer of the new CR', async () => {
     current('uid-B', ['firestartr.dev/finalizer']);
 
-    await unsetFinalizer('FirestartrGithubGroup', 'default', cr('uid-A'), 'firestartr.dev/finalizer');
+    await unsetFinalizer(
+      'FirestartrGithubGroup',
+      'default',
+      cr('uid-A'),
+      'firestartr.dev/finalizer',
+    );
 
     expect(fetchMock).toHaveBeenCalledTimes(1); // only the GET, no PATCH
   });
@@ -77,7 +82,12 @@ describe('finalizer writes on a recreated CR', () => {
   it('does not add a finalizer to the new CR', async () => {
     current('uid-B', []);
 
-    await upsertFinalizer('FirestartrGithubGroup', 'default', cr('uid-A'), 'firestartr.dev/finalizer');
+    await upsertFinalizer(
+      'FirestartrGithubGroup',
+      'default',
+      cr('uid-A'),
+      'firestartr.dev/finalizer',
+    );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -86,7 +96,12 @@ describe('finalizer writes on a recreated CR', () => {
     current('uid-A', ['firestartr.dev/finalizer']);
     fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
 
-    await unsetFinalizer('FirestartrGithubGroup', 'default', cr('uid-A'), 'firestartr.dev/finalizer');
+    await unsetFinalizer(
+      'FirestartrGithubGroup',
+      'default',
+      cr('uid-A'),
+      'firestartr.dev/finalizer',
+    );
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][1].method).toBe('PATCH');

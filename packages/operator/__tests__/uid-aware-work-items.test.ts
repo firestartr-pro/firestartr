@@ -14,7 +14,9 @@ jest.mock('../src/metrics/processItem.slot.metrics', () => ({
 }));
 jest.mock('../src/metrics/processItem.global.metrics', () => ({
   ProcessorGlobalMetrics: {
-    getInstance: jest.fn().mockReturnValue({ recordProcessingDuration: jest.fn() }),
+    getInstance: jest
+      .fn()
+      .mockReturnValue({ recordProcessingDuration: jest.fn() }),
     init: jest.fn(),
   },
 }));
@@ -86,7 +88,12 @@ describe('inform() merging', () => {
   it('does not turn a pending CREATED for UID B into MARKED_TO_DELETION for UID A', async () => {
     const last = pending('uid-B', OperationType.CREATED);
 
-    const result = await inform('githubgroups', cr('uid-A'), 'onMarkedToDeletion', last);
+    const result = await inform(
+      'githubgroups',
+      cr('uid-A'),
+      'onMarkedToDeletion',
+      last,
+    );
 
     expect(last.operation).toBe(OperationType.CREATED);
     expect(result.operation).toBe(OperationType.MARKED_TO_DELETION);
@@ -96,7 +103,12 @@ describe('inform() merging', () => {
   it('still merges a deletion into a pending work item of the same CR', async () => {
     const last = pending('uid-A', OperationType.UPDATED);
 
-    const result = await inform('githubgroups', cr('uid-A'), 'onMarkedToDeletion', last);
+    const result = await inform(
+      'githubgroups',
+      cr('uid-A'),
+      'onMarkedToDeletion',
+      last,
+    );
 
     expect(result).toBeNull();
     expect(last.operation).toBe(OperationType.MARKED_TO_DELETION);
