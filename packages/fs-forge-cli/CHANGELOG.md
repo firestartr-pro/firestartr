@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.1.0...fs-forge-cli-v3.2.0) (2026-12-04)
+
+
+### Features
+
+* **fs-forge-cli:** add fs-forge app command group ([#255](https://github.com/firestartr-pro/firestartr/issues/255)) ([366b913](https://github.com/firestartr-pro/firestartr/commit/366b91316bfe91a6acfd3f8414fb6fc8714710fd))
+
 ## [3.1.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.0.0...fs-forge-cli-v3.1.0) (2026-12-04)
 
 
