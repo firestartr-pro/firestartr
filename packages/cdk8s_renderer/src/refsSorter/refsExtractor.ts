@@ -63,8 +63,11 @@ export function extractRefs(renderClaims: RenderClaims, kind: string) {
 }
 
 export function extractAllRefs(claimData: string) {
-  const refs = getClaimReferences(claimData);
   const parsedClaim = YAML.parse(claimData);
+  const refs = getClaimReferences(
+    claimData,
+    parsedClaim?.kind === 'SecretsClaim',
+  );
 
   refs.push(...extractVirtualRefs(parsedClaim));
 
@@ -295,7 +298,10 @@ export function getComponentVarsAndSecretsRefs(parsedClaim: any) {
   return Object.keys(refs);
 }
 
-function getClaimReferences(claim: string) {
+// `honorEscapes` applies the SecretsClaim template escape (`$${{`, see
+// secrets/templateInterpolation). Other kinds keep reading the `${{` inside it
+// as a ref, because their normalizers (e.g. RefValuesNormalizer) still resolve it.
+function getClaimReferences(claim: string, honorEscapes = false) {
   const headerRegex = common.types.regex.YAMLHeaderRegex;
   const multilineRegex = common.types.regex.YAMLMultilineRegex;
   const listItemRegex = common.types.regex.YAMLListItemRegex;
@@ -323,6 +329,10 @@ function getClaimReferences(claim: string) {
       ? line.replace(headerRegex, '')
       : line.replace(listItemRegex, '');
 
+    const secretScan = honorEscapes
+      ? withoutEscapedOpeners(lineValue)
+      : lineValue;
+
     if (lineValue.match(valueRegex)) {
       lineValue = lineValue.replace(/"/g, '').replace(/'/g, '');
       let pendingRefs = [];
@@ -340,8 +350,8 @@ function getClaimReferences(claim: string) {
       for (const ref of pendingRefs) {
         refs.push(resolveFirestartrRef(ref));
       }
-    } else if (lineValue.match(secretRegex)) {
-      lineValue = lineValue
+    } else if (secretScan.match(secretRegex)) {
+      lineValue = secretScan
         .replace(/"/g, '')
         .replace(/'/g, '')
         .replace(/\$/g, '')
@@ -357,6 +367,12 @@ function getClaimReferences(claim: string) {
   }
 
   return refs;
+}
+
+// `$${{` is the escape for a literal `${{` (see secrets/templateInterpolation),
+// so what follows it is plain text and must not be read as a reference.
+function withoutEscapedOpeners(value: string): string {
+  return value.replace(/\$\$\{\{/g, '\u0000');
 }
 
 function resolveFirestartrRef(reference: string) {

@@ -1,4 +1,5 @@
 import { RenderClaims, RenderedCrMap } from '../renderer/types';
+import { getReferenceableKeys } from '../utils/secretsClaimKeys';
 
 const GITHUB_ORG_SECRET_SECTION_KIND =
   'FirestartrGithubOrganizationSecretSection';
@@ -113,12 +114,7 @@ export function validateOrgSecretsCrossReferences(
         if (!renderClaims[expectedKey]) continue;
 
         const secretClaim = renderClaims[expectedKey]?.claim;
-        const externalSecrets =
-          secretClaim?.providers?.external_secrets?.externalSecrets?.secrets;
-
-        const keyFound =
-          Array.isArray(externalSecrets) &&
-          externalSecrets.some((s: any) => s.secretName === secretKey);
+        const keyFound = getReferenceableKeys(secretClaim).includes(secretKey);
 
         if (!keyFound) {
           throw new Error(
