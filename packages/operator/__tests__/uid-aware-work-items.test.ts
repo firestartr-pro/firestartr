@@ -23,6 +23,7 @@ jest.mock('../src/metrics/processItem.global.metrics', () => ({
 
 import { WorkItem, WorkStatus, OperationType } from '../src/definitions';
 import { ProcessItemSlot } from '../src/processItem.slot';
+import { inform } from '../src/informer';
 
 const cr = (uid: string) => ({
   kind: 'FirestartrGithubGroup',
@@ -74,9 +75,6 @@ describe('work items are matched by UID, not only by name', () => {
 });
 
 describe('inform() merging', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { inform } = require('../src/informer');
-
   const pending = (uid: string, operation: OperationType): any => ({
     operation,
     item: cr(uid),
