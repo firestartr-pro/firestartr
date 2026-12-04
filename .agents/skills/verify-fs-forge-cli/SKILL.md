@@ -88,9 +88,9 @@ drive, because `--commit` creates a branch `fs-forge/<Kind>-<name>` in
 `unprovision-claim.yaml`), and the provision workflow then opens, merges and
 hydrates PRs in `state-github` and `state-infra`. `app apply` writes without a
 `--commit` flag: it opens `fs-forge/app-<app>` PRs in `claims`, `.firestartr`,
-`state-argocd`, `app-<app>` and the service repo, so name those with
-`--watch-repo` or the snapshot cannot see them. A command that targets a
-different `--org` than the drive names is refused.
+`app-<app>` and the service repo, so name those with `--watch-repo` or the
+snapshot cannot see them. A command that targets a different `--org` than the
+drive names is refused.
 
 Other skills own the surrounding steps:
 

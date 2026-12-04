@@ -10,7 +10,7 @@
 # heads, the provision/unprovision workflow runs, and the newest PR numbers of
 # the state repos (the provision workflow opens its PRs there). Extra repos are
 # watched the same way for `app apply`, which opens `fs-forge/*` branches and
-# PRs in .firestartr, state-argocd, app-<app> and the service repo.
+# PRs in .firestartr, app-<app> and the service repo.
 set -euo pipefail
 
 # GET <path> <jq filter> as one JSON value. Every page `gh api --paginate`
