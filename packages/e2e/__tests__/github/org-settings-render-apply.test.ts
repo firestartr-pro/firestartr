@@ -47,10 +47,13 @@ async function getOrgSettingsWithRetryableErrors(
 }
 
 // GitHub org settings are a per-org singleton (one FirestartrGithubOrganization-
-// Settings per org). This suite runs against the disposable `firestartr-e2e`
-// org, so applying then destroying the singleton is safe and no snapshot/restore
-// is needed. Create, then delete, must be one serialized lifecycle: both fight
-// over the same github_organization_settings resource.
+// Settings per org). This suite runs against the `firestartr-e2e` org, so
+// applying then destroying the singleton is safe and no snapshot/restore is
+// needed. Note that destroying it does NOT revert the values on GitHub: the
+// last applied settings stay on the org, so the fixture is patched below to
+// keep anything that breaks other e2e resources turned off. Create, then
+// delete, must be one serialized lifecycle: both fight over the same
+// github_organization_settings resource.
 describe('Claim Render Local Org Settings E2E', () => {
   let client: E2EApi;
   let crPath = '';
@@ -97,13 +100,23 @@ describe('Claim Render Local Org Settings E2E', () => {
       const description = `E2E org settings ${client.getPrefix()} ${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
       // org and provider name are auto-patched from the claim taxonomy; only the
-      // sentinel description needs an explicit patch.
+      // sentinel description and the sign-off override need explicit patches.
       const rendered = await client.claims.renderLocally(ORG_SETTINGS_FIXTURE, {
         patches: [
           {
             op: 'replace',
             path: '/providers/github/description',
             value: description,
+          },
+          {
+            // The shared renderer fixture enables org-wide commit sign-off.
+            // Destroying the settings leaves it enforced on GitHub, and then
+            // every repository apply fails with 422 "Commit signoff is
+            // enforced by the organization and cannot be disabled", because
+            // github_repository always sends web_commit_signoff_required=false.
+            op: 'replace',
+            path: '/providers/github/web_commit_signoff_required',
+            value: false,
           },
         ],
       });
