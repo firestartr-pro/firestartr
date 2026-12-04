@@ -154,8 +154,9 @@ templates:
     value: "x"
 ```
 
-A template `secretName` with a `.` is also rejected, so every templated key can
-be referenced from other claims.
+The render also fails when `templates[]` is non-empty and `secrets[]` is
+omitted or empty. A template `secretName` with a `.` is also rejected, so every
+templated key can be referenced from other claims.
 
 Limits in v1: same claim only (templates cannot reference other claims or other
 templates) and pull only (`pushSecrets[].template` is still not rendered).
@@ -207,9 +208,10 @@ integrations implemented by Firestartr.
   `mergePolicy: Merge` keeps the pulled keys. With no `templates[]`, or an empty
   one, there is no `spec.target.template`.
 
-No `ExternalSecret` is rendered when `externalSecrets.secrets` is omitted, even
-if `templates[]` is set: templates only compose pulled keys, so declare at least
-one `secrets[]` entry. Both forms pass schema validation.
+No `ExternalSecret` is rendered when `externalSecrets.secrets` is omitted. A
+non-empty `templates[]` with `secrets` omitted or empty fails the render, even
+though the schema accepts it: templates only compose pulled keys, so declare at
+least one `secrets[]` entry.
 
 All secrets in a single claim are merged into **one** `ExternalSecret` with
 multiple `data` entries.

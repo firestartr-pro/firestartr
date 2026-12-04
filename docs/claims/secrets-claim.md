@@ -163,9 +163,10 @@ so it is unambiguous inside a string.
   Use a `secretName` without dots and select the remote field with `remoteRef`
   or `property`.
 
-`templates[]` only takes effect together with `secrets[]`. Without `secrets` no
-`ExternalSecret` is rendered, and `templates: []` adds no `spec.target.template`;
-both pass schema validation.
+`templates[]` only composes pulled keys, so it needs `secrets[]`. A non-empty
+`templates[]` with `secrets` omitted or empty passes schema validation but fails
+the render (see [Rendering fails when](#rendering-fails-when)).
+`templates: []` adds no `spec.target.template`.
 
 ### Literal text and escaping
 
@@ -184,8 +185,9 @@ Only the `${{` opener is special.
 
 ### Rendering fails when
 
-The error names the claim and the template.
+The error names the claim and, when one is at fault, the template.
 
+- `templates[]` is non-empty but `externalSecrets.secrets` is omitted or empty;
 - a reference points at another claim;
 - a reference uses a key that is not in `externalSecrets.secrets[]`;
 - a template `secretName` equals a pulled `secretName` (even if the values would
