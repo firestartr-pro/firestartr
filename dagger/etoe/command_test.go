@@ -114,6 +114,7 @@ func TestBootOperatorScriptLeavesChartKindListUntouched(t *testing.T) {
 func TestRepoSecretsSuitesEnableProviderSecretEncryption(t *testing.T) {
 	for _, suites := range []string{
 		"component-repo-secrets-render-apply",
+		"component-repo-secrets-templates-render-apply",
 		"org-secrets-render-apply",
 		"github",
 		"all",

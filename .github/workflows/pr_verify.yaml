@@ -89,7 +89,6 @@ jobs:
         run: |
           NODE_OPTIONS="--max-old-space-size=4096" npm run build --workspace packages/cli
           NODE_OPTIONS="--max-old-space-size=4096" npm run build --workspace packages/fs-forge-cli
-          npm run lint-fix --workspace packages/fs-forge-cli
 
       - name: Import CRDs with CDK8s
         working-directory: packages/cdk8s_renderer
@@ -104,6 +103,18 @@ jobs:
         working-directory: packages/fs-forge-cli
         run: |
           git diff --quiet --exit-code src/commands/
+
+      - name: Make sure fs-forge-cli oclif.manifest.json is up to date
+        working-directory: packages/fs-forge-cli
+        shell: bash
+        # `oclif manifest` writes commands in load order, which changes between
+        # runs, so compare the entries order-insensitively instead of diffing.
+        run: |
+          npx oclif manifest
+          if ! diff <(git show HEAD:packages/fs-forge-cli/oclif.manifest.json | jq -S .) <(jq -S . oclif.manifest.json) > /dev/null; then
+            echo "::error file=packages/fs-forge-cli/oclif.manifest.json::oclif.manifest.json does not match the commands. Run 'npx oclif manifest' in packages/fs-forge-cli and commit the result."
+            exit 1
+          fi
 
   handle-dependabot-pr-tests:
     runs-on: ubuntu-24.04

@@ -56,7 +56,7 @@ export class EntityGHOrgSecretSection extends Entity {
       this.synthMessage(
         `[gh-provisioner] ${this.k8sId} config:\n${JSON.stringify(redactedDoc, null, 2)}`,
       );
-      this.synthEnd(`[gh-provisioner] ${this.k8sId} loaded its data`);
+      this.synthMessage(`[gh-provisioner] ${this.k8sId} loaded its data`);
 
       if (tfOp === 'apply') {
         await adoptSecretsIfNeeded(this, secrets);

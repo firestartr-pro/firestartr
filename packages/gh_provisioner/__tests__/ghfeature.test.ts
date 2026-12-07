@@ -159,6 +159,19 @@ describe('EntityGHFeature – provision-once-then-untrack', () => {
       mockRunOnTerraform.mockResolvedValue('');
     });
 
+    it('leaves the synth stream open for the shared flow', async () => {
+      const stream = {
+        fnData: jest.fn(),
+        fnEnd: jest.fn(),
+        fnOnError: jest.fn(),
+      };
+      entity.streamGHProvisioner = stream as any;
+
+      await entity.loadResources('apply');
+
+      expect(stream.fnEnd).not.toHaveBeenCalled();
+    });
+
     it('provisions all user-managed files and includes them in TF config', async () => {
       await entity.loadResources('apply');
 

@@ -1,6 +1,6 @@
 # ADR 0005: Claims defaults resolution in fs-forge-cli
 
-**Status**: Accepted; amended by issue [#2465](https://github.com/prefapp/gitops-k8s/issues/2465)
+**Status**: Accepted; amended by issues [#2465](https://github.com/prefapp/gitops-k8s/issues/2465) and [#107](https://github.com/firestartr-pro/firestartr/issues/107)
 **Date**: 2026-07-29  
 **Issue**: [#2459](https://github.com/prefapp/gitops-k8s/issues/2459)
 
@@ -52,10 +52,22 @@ opt-in publish step access the network to reject duplicates, commit the Claim,
 and dispatch provisioning. Plain `create` retains the deterministic contract
 described by this ADR.
 
+## Amendment: create defaults preview
+
+Issue [#107](https://github.com/firestartr-pro/firestartr/issues/107) gives
+`create` the `--diff`, `--show-defaults` and `--json` flags `edit` already has.
+Plain `create` and `create --diff` stay offline. `--show-defaults` is an opt-in
+network step, like `--commit`: it fetches the Claims repo defaults to show what
+the renderer will add, labelled `org-default`. The claim `create` prints and
+commits is unchanged: it never carries Claims repo defaults. Agents previously
+merged `create` and `defaults apply` output by hand; one call now returns each
+field with its origin.
+
 ## Related
 
 - Issue [#2459](https://github.com/prefapp/gitops-k8s/issues/2459)
 - Issue [#2465](https://github.com/prefapp/gitops-k8s/issues/2465)
+- Issue [#107](https://github.com/firestartr-pro/firestartr/issues/107)
 - `cdk8s_renderer/src/loader/claimsDefaulter.ts`
 - `src/defaults/applier.ts`
 - `src/claims/claimsRepo.ts`

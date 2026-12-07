@@ -109,8 +109,17 @@ A core design property of the `create` commands: given the same flags, the
 CLI must always produce the same claim YAML — no randomness, no network calls
 during claim construction. Does not apply to `edit` or to the explicit
 `create --commit` publish step, which are inherently network-bound.
-Defaults from the claims repo are intentionally not applied during `create` —
-use `defaults apply` or let `edit` fill them automatically.
+Defaults from the claims repo are never applied to the claim `create` prints
+or commits. `create --show-defaults` fetches them only to preview what the
+renderer will add (ADR 0005); `edit` fills them automatically.
+
+**Field origin**:
+Where a value in a `create` preview comes from: `flag` (the user passed it),
+`schema-default` (the claim schema's default for a field the user left out),
+`derived` (set by the CLI itself, such as `kind`), or `org-default` (the
+claims repo's Defaults file). `org-default` values are previewed only; the
+renderer applies them, the claim never carries them.
+_Avoid_: silent default
 
 **Feature**:
 A versioned platform capability published with configuration metadata and documentation.
@@ -353,3 +362,48 @@ A YAML annotation (`firestartr.dev/last-state-pr: <repo>#<number>`) on
 rendered CRs in state repos. Points to the PR that last modified the CR.
 Used by `watch-checks --current` to find the reconciliation history of an
 already-hydrated claim.
+
+**App**:
+A deployable application unit. It has one `.firestartr/apps/<app>.yaml` entry,
+one per-app State repo (`app-<app>`), and the App's ArgoCD resources.
+See [ADR 0016](./docs/adr/0016-app-command-group.md).
+_Avoid_: workload, microservice
+
+**The App's ArgoCD resources**:
+The `ApplicationSet` and `AppProject` named `app-<app>` under `apps/<app>/` on
+the default branch of `<org>/state-argocd`. The platform team creates and owns
+them; no claim backs them. `fs-forge app plan` checks that they exist through
+the `argocd-app` check and never writes to `<org>/state-argocd`.
+_Avoid_: ArgoCD claim, state-argocd PR
+
+**Service**:
+The code repository (a `ComponentClaim`) that builds the container images an
+App deploys.
+_Avoid_: repo, application
+
+**Deployment target**:
+One `(platform, tenant, env)` combination of an App, paired with a build track
+(`snapshots`, `pre-releases`, or `releases`) and an optional flavor.
+_Avoid_: environment, cluster target
+
+**Inputs file** (`AppInputs`):
+The YAML file validated against `schemas/AppInputs.json` that holds the
+resolved inputs shared by `fs-forge app plan` and `fs-forge app apply`.
+_Avoid_: app config, deploy manifest
+
+**App plan**:
+The read-only output of `fs-forge app plan`. It groups rendered files, diffs,
+checks, and conflicts into three ordered steps: step 1 (`claims`, one Claim PR
+per claim through the Provision workflow), step 2 (`.firestartr` and
+`app-<app>` in parallel), and step 3 (the Service repo).
+
+**App apply**:
+The opt-in `fs-forge app apply` command that executes an App plan in step
+order. It provisions step 1 through the Provision workflow and opens, without
+merging, the pull requests for steps 2 and 3.
+
+**Head branch** (`fs-forge/app-<app>`):
+The branch name `fs-forge app apply` uses for pull requests it opens in steps 2
+and 3 (`.firestartr`, `app-<app>`, and the Service repo).
+Claims in step 1 use `fs-forge/<Kind>-<name>` instead.
+_Avoid_: app branch, deploy branch

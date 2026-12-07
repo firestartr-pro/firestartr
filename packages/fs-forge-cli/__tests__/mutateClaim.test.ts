@@ -89,4 +89,40 @@ describe('claim diff', () => {
       { path: 'added', before: null, after: true },
     ]);
   });
+
+  it('reports no entry for deep-equal arrays of objects', () => {
+    const before = {
+      providers: {
+        github: { features: [{ name: 'catalog_repo', version: '1.3.2' }] },
+      },
+    };
+    const after = {
+      providers: {
+        github: { features: [{ name: 'catalog_repo', version: '1.3.2' }] },
+      },
+    };
+
+    expect(diffClaims(before, after)).toEqual([]);
+  });
+
+  it('reports a changed array as one entry at its own path', () => {
+    const before = {
+      providers: {
+        github: { features: [{ name: 'catalog_repo', version: '1.3.2' }] },
+      },
+    };
+    const after = {
+      providers: {
+        github: { features: [{ name: 'catalog_repo', version: '1.4.0' }] },
+      },
+    };
+
+    expect(diffClaims(before, after)).toEqual([
+      {
+        path: 'providers.github.features',
+        before: [{ name: 'catalog_repo', version: '1.3.2' }],
+        after: [{ name: 'catalog_repo', version: '1.4.0' }],
+      },
+    ]);
+  });
 });

@@ -118,6 +118,10 @@ export async function runGhProvisioner(data: any, opts: any) {
       `[gh-provisioner] resources loaded for resources: ${entity.k8sId}`,
     );
 
+    // Close the synth check run here, once, for every entity kind: entities
+    // only stream their own messages and never end the stream themselves.
+    entity.synthEnd(`[gh-provisioner] ${entity.k8sId} loaded its data`);
+
     synthFinished = true;
 
     // ---------------------------------------

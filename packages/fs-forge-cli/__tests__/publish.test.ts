@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { captureOutput } from '@oclif/test';
 
 import { claimsRepo } from '../src/claims/claimsRepo';
+import { watchWetPrChecks } from '../src/claims/wetPrChecks';
 import { publishClaimAndWait } from '../src/mutations/publish';
 import { MemoryGitHubApi } from './fixtures/memoryGitHubApi';
 
@@ -258,7 +259,9 @@ describe('publishClaimAndWait', () => {
         }),
         harness.pulse,
       ),
-    ).rejects.toThrow('Wet PR checks failed: failure');
+    ).rejects.toThrow(
+      'Wet PR checks failed: failure (my-org/state-github#42 https://github.com/my-org/state-github/pull/42, apply)',
+    );
     expect(harness.diagnosticLines[0]).toBe(
       'Watching wet PR my-org/state-github#42...\n',
     );
@@ -280,6 +283,45 @@ describe('publishClaimAndWait', () => {
     ]);
   });
 
+  it('passes the remaining apply budget to the dispatch poller', async () => {
+    const harness = createHarness();
+    harness.api.listWorkflowRuns = async () => [
+      {
+        id: 1,
+        htmlUrl: 'https://github.com/my-org/claims/actions/runs/1',
+        status: 'in_progress',
+        conclusion: null,
+        displayTitle: String(harness.api.dispatched[0].inputs.correlationId),
+      },
+    ];
+
+    let clock = 0;
+    const commitFile = harness.api.commitFile.bind(harness.api);
+    harness.api.commitFile = async (ref, input) => {
+      // Publishing the claim consumes 4s of the 10s overall budget.
+      clock = 4_000;
+      await commitFile(ref, input);
+    };
+
+    const outcome = await captureOutput(() =>
+      publishClaimAndWait(
+        request(harness, {
+          timeoutMs: 10_000,
+          pollIntervalMs: 1_000,
+          now: () => clock,
+          sleep: async (ms: number) => {
+            clock += ms;
+          },
+        }),
+        harness.pulse,
+      ),
+    );
+
+    expect(outcome.error?.message).toBe(
+      'Provision wait failed: Workflow timed out after 6s',
+    );
+  });
+
   it('passes --state-repos through to the wet PR search', async () => {
     const harness = createHarness();
 
@@ -297,5 +339,58 @@ describe('publishClaimAndWait', () => {
     expect(
       harness.api.calls.some((call) => call.includes('state-github')),
     ).toBe(false);
+  });
+});
+
+describe('watchWetPrChecks', () => {
+  it('counts wet PR discovery against the timeout budget', async () => {
+    const api = new MemoryGitHubApi();
+    api.setPullRequests(STATE_REPO, [
+      {
+        number: 42,
+        htmlUrl: 'https://github.com/my-org/state-github/pull/42',
+        state: 'open',
+        headRef: 'automated-component-my-component',
+        baseSha: 'base-sha',
+        updatedAt: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    api.setCheckRuns(STATE_REPO, 42, [
+      {
+        name: 'plan',
+        conclusion: null,
+        status: 'in_progress',
+        output: { title: null, summary: '', text: null },
+        htmlUrl: null,
+      },
+    ]);
+
+    let clock = 0;
+    const listOpenPullRequests = api.listOpenPullRequests.bind(api);
+    api.listOpenPullRequests = async (...args) => {
+      // Finding the wet PR consumes the whole 10s budget.
+      clock = 10_000;
+      return listOpenPullRequests(...args);
+    };
+
+    await expect(
+      watchWetPrChecks(
+        api,
+        STATE_REPO,
+        {
+          claimType: 'ComponentClaim',
+          claimName: 'my-component',
+          stateRepos: ['my-org/state-github'],
+          timeoutMs: 10_000,
+          pollIntervalMs: 1_000,
+          now: () => clock,
+          sleep: async (ms: number) => {
+            clock += ms;
+          },
+        },
+        () => {},
+      ),
+    ).rejects.toThrow('Wet PR checks failed: timeout');
+    expect(clock).toBe(10_000);
   });
 });
