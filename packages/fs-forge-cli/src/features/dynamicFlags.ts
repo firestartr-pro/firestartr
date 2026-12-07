@@ -1,7 +1,7 @@
 import { Command } from '@oclif/core';
 
 import { deriveFlags } from '../utils/deriveFlags.js';
-import { resolveLatestFeatureSchema } from '../utils/featureSchema.js';
+import { resolveFeatureSchema } from '../utils/featureSchema.js';
 import { DEFAULT_FEATURE_SOURCE } from '../utils/featureSource.js';
 import { runtimeFlags } from '../utils/runtimeFlags.js';
 
@@ -43,11 +43,10 @@ export async function resolveFeatureArgs(
     return undefined;
   }
   const source = sourceFlag ?? DEFAULT_FEATURE_SOURCE;
-  const schema = await resolveLatestFeatureSchema(
-    source,
-    name,
-    argv.includes('--refresh'),
-  );
+  const schema = await resolveFeatureSchema(source, name, {
+    version: rawFlag(argv, 'version'),
+    refresh: argv.includes('--refresh'),
+  });
   return {
     schema,
     specs: [

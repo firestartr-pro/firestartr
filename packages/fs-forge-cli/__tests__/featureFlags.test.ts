@@ -14,6 +14,7 @@ import type { FlagSpec } from '../src/utils/deriveFlags.js';
 const ROOT = process.cwd();
 const ORIGINAL_CACHE_DIR = process.env.FS_FORGE_FEATURE_CACHE_DIR;
 const FEATURE_SOURCE = join(ROOT, '__tests__', 'fixtures', 'feature-sources');
+const RELEASED_FEATURE_SOURCE = join(FEATURE_SOURCE, 'versioned');
 
 type FeatureCommand = typeof Command & {
   FLAG_SPECS?: FlagSpec[];
@@ -90,6 +91,24 @@ describe('dynamic Feature flags in help', () => {
     expect(enabled?.default).toBe(false);
     // The shared applier installs the defaults on the command class too.
     expect(dynamicFlagDefault(FeaturesAdd, 'args.enabled')).toBe(false);
+  });
+
+  it('lists the args of the pinned version, not the current one', async () => {
+    const help = await showHelp('features:add', FeaturesAdd, [
+      'features',
+      'add',
+      '--name',
+      'release_please',
+      '--version',
+      '1.8.1',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    const paths = help.flags.map((flag) => flag.path);
+    expect(paths).toContain('args.pinned_only');
+    expect(paths).not.toContain('args.current_only');
   });
 
   it('applies no defaults to features:edit', async () => {
