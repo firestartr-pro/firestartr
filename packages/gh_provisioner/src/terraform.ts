@@ -14,8 +14,8 @@ const MODULES = {
   },
   FirestartrGithubRepository: {
     module: 'git::https://github.com/prefapp/tfm.git//modules/github-repo',
-    // github-repo feat/1385: add public and https_enforced to pages
-    ref: '441b93d8a0d78f6088db096a852305f63a227eaa',
+    // github-repo-v1.0.0
+    ref: 'b078a1a9f89a629d4cdbaf207f4cec90a0c5632f',
   },
   FirestartrGithubRepositoryFeature: {
     module: 'git::https://github.com/prefapp/tfm.git//modules/github-files-set',

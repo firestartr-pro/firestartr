@@ -1,6 +1,7 @@
 import common from 'catalog_common';
 import { BaseSecretsChart } from './base';
 import { ApiObject, GroupVersionKind } from 'cdk8s';
+import { interpolateSecretRefs } from './templateInterpolation';
 
 export class SecretsChart extends BaseSecretsChart {
   template() {
@@ -84,13 +85,10 @@ export class SecretsChart extends BaseSecretsChart {
       return [];
     }
 
-    const templateData: any = {};
     const refsData: any = [];
 
     for (const secret of claim?.providers?.external_secrets?.externalSecrets
       ?.secrets || []) {
-      templateData[secret.secretName] = `{{ .${secret.secretName} }}`;
-
       const remoteRef: any = {
         key: secret.remoteRef ? secret.remoteRef : secret.secretName,
       };
@@ -132,6 +130,19 @@ export class SecretsChart extends BaseSecretsChart {
         data: refsData,
       },
     };
+
+    const templates =
+      claim.providers.external_secrets.externalSecrets.templates || [];
+
+    if (templates.length > 0) {
+      const data: Record<string, string> = {};
+
+      for (const template of templates) {
+        data[template.secretName] = interpolateSecretRefs(template.value);
+      }
+
+      k8sResource.spec.target.template = { mergePolicy: 'Merge', data };
+    }
 
     const cr: ApiObject = new ApiObject(this, `es-${claim.name}`, k8sResource);
 

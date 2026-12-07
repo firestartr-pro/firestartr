@@ -41,7 +41,7 @@ export class EntityGHRepositorySecretsSection extends Entity {
       this.synthMessage('Synth finished');
 
       // we must not show the encrypted secret!!!!
-      this.synthEnd(
+      this.synthMessage(
         JSON.stringify(
           this.document,
           (key, value) => {

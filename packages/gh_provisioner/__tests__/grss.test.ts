@@ -64,4 +64,17 @@ describe('GHRepositorySecretsSection entity', () => {
     // dependabot has no secrets, so sha256 map is empty
     expect(config.dependabot_sha256).toEqual({});
   });
+
+  it('leaves the synth stream open for the shared flow', async () => {
+    const stream = { fnData: jest.fn(), fnEnd: jest.fn(), fnOnError: jest.fn() };
+    entity.streamGHProvisioner = stream as any;
+    mockEncryptRepoSecret.mockResolvedValue({
+      key_id: 'test-key-id',
+      encrypted_value: 'test-encrypted-value',
+    });
+
+    await entity.loadResources('apply');
+
+    expect(stream.fnEnd).not.toHaveBeenCalled();
+  });
 });

@@ -1,0 +1,17 @@
+name: my-component
+kind: ComponentClaim
+owner: group:my-team
+providers:
+  github:
+    name: my-repo
+    org: my-org
+    visibility: private
+    branchStrategy:
+      name: gitflow
+    sync:
+      enabled: true
+    features:
+      - name: release_please
+        version: 1.8.1
+        args:
+          pinned_only: true

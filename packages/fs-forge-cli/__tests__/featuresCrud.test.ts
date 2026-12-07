@@ -36,6 +36,7 @@ const INVALID_FEATURE_CACHE = join(
   'invalid-feature-cache',
 );
 const FEATURE_SCHEMA_FLAGS = ['--source', FEATURE_SOURCE, '--refresh'];
+const RELEASED_FEATURE_SOURCE = join(FEATURE_SOURCE, 'versioned');
 const COMPONENT = join(ROOT, '__tests__', 'fixtures', 'valid', 'component.yaml');
 const COMPONENT_WITH_FEATURES = join(
   ROOT,
@@ -191,7 +192,7 @@ describe('Feature CRUD', () => {
     );
   });
 
-  it('refreshes and reuses the latest Feature schema cache', async () => {
+  it('refreshes and reuses the pinned Feature schema cache', async () => {
     const previousCache = process.env.FS_FORGE_FEATURE_CACHE_DIR;
     process.env.FS_FORGE_FEATURE_CACHE_DIR = join(
       tmpdir(),
@@ -244,7 +245,6 @@ describe('Feature CRUD', () => {
         '--source',
         join(FEATURE_SOURCE, 'missing'),
       ]);
-
       expect(error?.message).toContain('Unable to read feature source');
       expect(error?.message).not.toContain('cached schema');
     } finally {
@@ -344,10 +344,13 @@ describe('Feature CRUD', () => {
     const help = JSON.parse(stdout);
 
     expect(help.flags.map(({path}: {path: string}) => path)).toEqual(
-      expect.arrayContaining(['name', 'feature']),
-    );
-    expect(help.flags.map(({path}: {path: string}) => path)).not.toContain(
-      'diff',
+      expect.arrayContaining([
+        'name',
+        'feature',
+        'diff',
+        'show-defaults',
+        'json',
+      ]),
     );
     expect(help.flags.map(({path}: {path: string}) => path)).not.toContain(
       'ascii',
@@ -441,6 +444,27 @@ describe('Feature CRUD', () => {
     expect(stdout).toContain('Feature feature_a');
   });
 
+  it('deep-validates attached Feature args against the pinned version', async () => {
+    const pinned = join(
+      ROOT,
+      '__tests__',
+      'fixtures',
+      'valid',
+      'component-feature-pinned-version.yaml',
+    );
+    const {stdout, error} = await run(Validate, [
+      '-f',
+      pinned,
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+    ]);
+    const [result] = JSON.parse(stdout);
+
+    expect(error).toBeUndefined();
+    expect(result).toMatchObject({kind: 'ComponentClaim', valid: true});
+    expect(result.errors).toEqual([]);
+  });
+
   it('preserves structural errors for malformed Feature references', async () => {
     const invalid = join(
       ROOT,
@@ -481,7 +505,7 @@ describe('Feature CRUD', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it('rejects args that do not match the latest Feature schema', async () => {
+  it('rejects args that do not match the resolved Feature schema', async () => {
     const {error} = await run(FeaturesAdd, [
       '-f',
       COMPONENT,

@@ -3,10 +3,7 @@ import { readFile } from 'fs/promises';
 import YAML from 'yaml';
 
 import { getFeatureReferences } from './features.js';
-import {
-  resolveLatestFeatureSchema,
-  validateFeatureArgs,
-} from './featureSchema.js';
+import { resolveFeatureSchema, validateFeatureArgs } from './featureSchema.js';
 
 import type { ClaimValidator } from './ajvValidation.js';
 
@@ -70,11 +67,10 @@ export async function validateClaimDocument(
   }
   for (const feature of features) {
     try {
-      const schema = await resolveLatestFeatureSchema(
-        options.source,
-        feature.name,
-        options.refresh,
-      );
+      const schema = await resolveFeatureSchema(options.source, feature.name, {
+        version: feature.version,
+        refresh: options.refresh,
+      });
       const featureResult = validateFeatureArgs(schema, feature.args ?? {});
       errors.push(
         ...featureResult.errors.map(
