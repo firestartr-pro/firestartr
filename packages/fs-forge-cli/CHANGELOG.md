@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.2.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.1.0...fs-forge-cli-v3.2.0) (2026-12-04)
+
+
+### Features
+
+* **fs-forge-cli:** add fs-forge app command group ([#255](https://github.com/firestartr-pro/firestartr/issues/255)) ([366b913](https://github.com/firestartr-pro/firestartr/commit/366b91316bfe91a6acfd3f8414fb6fc8714710fd))
+
+## [3.1.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.0.0...fs-forge-cli-v3.1.0) (2026-12-04)
+
+
+### Features
+
+* add lacking org-secrets impl ([#193](https://github.com/firestartr-pro/firestartr/issues/193)) ([1271b17](https://github.com/firestartr-pro/firestartr/commit/1271b177e2d19c2a7e47c9de151979038ada1483))
+* **fs-forge-cli:** add --diff, --show-defaults, and --json to create ([#329](https://github.com/firestartr-pro/firestartr/issues/329)) ([ac12933](https://github.com/firestartr-pro/firestartr/commit/ac12933f313102f398db511c7fd366012d2524d6))
+* **fs-forge-cli:** consume the claims schemas from the published package ([#216](https://github.com/firestartr-pro/firestartr/issues/216)) ([068df4e](https://github.com/firestartr-pro/firestartr/commit/068df4e6cb2d212cae063c266359f5e6b5672415))
+* **fs-forge-cli:** support OrgRulesetClaim and pin claims schemas to 3.2.0 ([#283](https://github.com/firestartr-pro/firestartr/issues/283)) ([6a6a71e](https://github.com/firestartr-pro/firestartr/commit/6a6a71e9da002509f476a9aef7955f33f81b6ddb))
+
+
+### Bug Fixes
+
+* **fs-forge-cli:** compare claim diff values deeply ([#293](https://github.com/firestartr-pro/firestartr/issues/293)) ([a488793](https://github.com/firestartr-pro/firestartr/commit/a4887930931af2eff95d4e772369f458a685640c))
+
 ## [3.0.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v2.0.1...fs-forge-cli-v3.0.0) (2026-11-02)
 
 

@@ -2,14 +2,58 @@ import { isSettledAfterMerge, watchCheckRuns } from './checkRuns.js';
 import { findCrOnMainBranch } from './stateRepo.js';
 import { findWetPr } from './wetPr.js';
 
+import type { AggregatedCheckResult, CheckRunResult } from './checkRuns.js';
 import type { LastStatePrRedirect } from './wetPr.js';
 
 import type { CheckRunSummary, GitHubApi, RepoRef } from '../github/api.js';
+
+const PASSING_CONCLUSIONS = new Set(['success', 'skipped', 'neutral']);
+
+/** A failing check names a run; a wide red PR must not produce a wall of text. */
+const MAX_NAMED_FAILING_CHECKS = 5;
+
+export class WetPrTimeoutError extends Error {
+  readonly prUrl?: string;
+
+  constructor(message: string, prUrl?: string) {
+    super(message);
+    this.name = 'WetPrTimeoutError';
+    this.prUrl = prUrl;
+  }
+}
 
 export interface WetPrCheckWatch {
   claimType: string;
   claimName: string;
   stateRepos: string[];
+  timeoutMs?: number;
+  pollIntervalMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+function failedCheck(run: CheckRunResult): boolean {
+  return !PASSING_CONCLUSIONS.has(run.conclusion ?? '');
+}
+
+/**
+ * Names the wet PR and the checks that failed, so a user can go straight to
+ * the red check run instead of reading the CLI source.
+ */
+export function describeWetPrFailure(
+  conclusion: string,
+  target: LastStatePrRedirect,
+  result: AggregatedCheckResult,
+): string {
+  const pr = `${target.repo}#${target.number} https://github.com/${target.repo}/pull/${target.number}`;
+  const failing = result.checkRuns
+    .filter(failedCheck)
+    .map((run) => (run.htmlUrl ? `${run.name} ${run.htmlUrl}` : run.name));
+  const named = failing.slice(0, MAX_NAMED_FAILING_CHECKS);
+  const rest = failing.length - named.length;
+  const checks =
+    rest > 0 ? `${named.join(', ')}, and +${rest} more` : named.join(', ');
+  return `Wet PR checks failed: ${conclusion} (${checks ? `${pr}, ${checks}` : pr})`;
 }
 
 function progressLine(
@@ -44,6 +88,9 @@ export async function watchWetPrChecks(
   watch: WetPrCheckWatch,
   diagnostic: (line: string) => void,
 ): Promise<void> {
+  const now = watch.now ?? Date.now;
+  const deadline =
+    watch.timeoutMs !== undefined ? now() + watch.timeoutMs : undefined;
   const targets = new Map<string, LastStatePrRedirect>();
   for (const repo of watch.stateRepos) {
     const wetPr = await findWetPr(
@@ -80,12 +127,20 @@ export async function watchWetPrChecks(
     const watchRepoName = target.repo.split('/')[1];
     const targetRef = { owner: target.owner, repo: watchRepoName };
     const label = `${target.repo}#${target.number}`;
+    const remainingMs =
+      deadline !== undefined ? Math.max(0, deadline - now()) : undefined;
     // The provision workflow stops once it merges the wet PR; the operator
     // reconciles afterwards. A merged PR whose completed runs already give a
     // verdict is judged by those runs alone; without one it times out.
     let merged = false;
     const result = await watchCheckRuns(api, targetRef, target.number, {
       waitForRegistration: true,
+      ...(remainingMs !== undefined ? { timeoutMs: remainingMs } : {}),
+      ...(watch.pollIntervalMs !== undefined
+        ? { pollIntervalMs: watch.pollIntervalMs }
+        : {}),
+      ...(watch.now ? { now: watch.now } : {}),
+      ...(watch.sleep ? { sleep: watch.sleep } : {}),
       onPoll: async (checkRuns, timedOut) => {
         if (!merged) {
           merged = (await api.getPullRequest(targetRef, target.number)).merged;
@@ -94,8 +149,16 @@ export async function watchWetPrChecks(
       },
       settleWhen: (checkRuns) => merged && isSettledAfterMerge(checkRuns),
     });
+    if (result.overallConclusion === 'timeout') {
+      throw new WetPrTimeoutError(
+        `Wet PR checks failed: ${result.overallConclusion}`,
+        `https://github.com/${target.repo}/pull/${target.number}`,
+      );
+    }
     if (result.overallConclusion !== 'success') {
-      throw new Error(`Wet PR checks failed: ${result.overallConclusion}`);
+      throw new Error(
+        describeWetPrFailure(result.overallConclusion, target, result),
+      );
     }
   }
   diagnostic('All checks passed ✓\n');
