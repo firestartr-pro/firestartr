@@ -307,6 +307,21 @@ describe('runGhProvisioner plan mode', () => {
     });
   });
 
+  it('ends the synth check run once, after the resources are loaded', async () => {
+    await runGhProvisioner(
+      { mainCr: cr, deps: {} },
+      { create: true },
+    );
+
+    expect(entity.synthEnd).toHaveBeenCalledTimes(1);
+    expect(entity.synthEnd).toHaveBeenCalledWith(
+      '[gh-provisioner] FirestartrGithubGroup/group-a loaded its data',
+    );
+    expect(
+      (entity.loadResources as jest.Mock).mock.invocationCallOrder[0],
+    ).toBeLessThan((entity.synthEnd as jest.Mock).mock.invocationCallOrder[0]);
+  });
+
   it('preserves inner error messages without nested Error prefixes', async () => {
     entity.loadResources.mockRejectedValueOnce(
       new Error('missing GitHub team context'),

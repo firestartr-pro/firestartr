@@ -1,4 +1,8 @@
-# Feature CRUD — schema-driven flags from the latest Feature schema
+# Feature CRUD — schema-driven flags from the Feature schema
+
+> Decision 1 is superseded by
+> [ADR 0017](./0017-feature-schema-version-cache.md): the schema now follows the
+> pinned version and the cache is keyed by `<name>@<version>`.
 
 Feature references live in a ComponentClaim, while their `args` contract lives in
 the Feature source. The CLI therefore treats Feature-reference mutation and Feature-args
@@ -22,7 +26,8 @@ source.
 
 - `features add`, `features edit`, `features remove`, and `features list` operate on one
   Feature reference at a time. Add/edit expose fixed reference flags plus ephemeral
-  `args.*` flags derived from the latest Feature schema.
+  `args.*` flags derived from the pinned Feature version's schema, or from the
+  index's current version when the reference pins none.
 - `create component --feature` and general `edit --add-feature`/`--remove-feature`
   mutate references without fetching a schema. Inline additions use
   `name@version:{...}` or `name#ref:{...}` and may be repeated.

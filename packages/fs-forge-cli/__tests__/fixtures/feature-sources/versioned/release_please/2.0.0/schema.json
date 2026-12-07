@@ -1,0 +1,13 @@
+{
+  "title": "release_please args",
+  "type": "object",
+  "properties": {
+    "current_only": {
+      "type": "string",
+      "description": "Arg only release_please 2.0.0 accepts"
+    }
+  },
+  "additionalProperties": false,
+  "fileManifest": [],
+  "version": "2.0.0"
+}
