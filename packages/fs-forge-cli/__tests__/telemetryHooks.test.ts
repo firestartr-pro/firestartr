@@ -10,7 +10,7 @@ import prerunHook from '../src/hooks/prerun';
 
 import type { Command, Config } from '@oclif/core';
 
-const ROOT = process.cwd();
+const ROOT = join(__dirname, '..');
 const ENDPOINT = 'https://telemetry.example.test/v1/traces';
 
 interface Span {
