@@ -1,0 +1,206 @@
+import { existsSync, readFileSync } from 'fs';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+
+import finallyHook from '../src/hooks/finally';
+import prerunHook from '../src/hooks/prerun';
+
+import type { Command, Config } from '@oclif/core';
+
+const ROOT = process.cwd();
+const ENDPOINT = 'https://telemetry.example.test/v1/traces';
+
+interface Span {
+  status: { code: number };
+  attributes: {
+    key: string;
+    value: {
+      stringValue?: string;
+      boolValue?: boolean;
+      arrayValue?: { values: { stringValue: string }[] };
+    };
+  }[];
+}
+
+interface Sent {
+  url: string;
+  span: Span;
+}
+
+type FieldValue = string | boolean | string[] | undefined;
+
+function spanFrom(body: string): Span {
+  const payload = JSON.parse(body) as {
+    resourceSpans: { scopeSpans: { spans: Span[] }[] }[];
+  };
+  return payload.resourceSpans[0].scopeSpans[0].spans[0];
+}
+
+function attributes(span: Span): Record<string, FieldValue> {
+  return Object.fromEntries(
+    span.attributes.map((attribute) => {
+      const { stringValue, boolValue, arrayValue } = attribute.value;
+      return [
+        attribute.key,
+        arrayValue?.values.map((value) => value.stringValue) ??
+          stringValue ??
+          boolValue,
+      ];
+    }),
+  );
+}
+
+/** The hook takes `{config, context}` typed by oclif; the test needs neither. */
+async function runFinally(options: {
+  id: string;
+  argv: string[];
+  Command: Command.Loadable | undefined;
+  error: Error | undefined;
+}): Promise<void> {
+  const hook = finallyHook as unknown as (
+    options: Record<string, unknown>,
+  ) => Promise<void>;
+  await hook({ ...options, config: { version: '9.9.9' } as Config });
+}
+
+let dir: string;
+let originalFetch: typeof globalThis.fetch;
+const TOUCHED_ENV = [
+  'FS_FORGE_CONFIG',
+  'FS_FORGE_TELEMETRY_ENDPOINT',
+  'FS_FORGE_TELEMETRY',
+  'DO_NOT_TRACK',
+] as const;
+let originalEnv: Record<string, string | undefined>;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'fs-forge-hooks-'));
+  originalFetch = globalThis.fetch;
+  originalEnv = Object.fromEntries(
+    TOUCHED_ENV.map((name) => [name, process.env[name]]),
+  );
+  process.env.FS_FORGE_CONFIG = join(dir, 'config.yaml');
+  process.env.FS_FORGE_TELEMETRY_ENDPOINT = ENDPOINT;
+  process.env.FS_FORGE_TELEMETRY = '1';
+  delete process.env.DO_NOT_TRACK;
+});
+
+afterEach(async () => {
+  globalThis.fetch = originalFetch;
+  for (const name of TOUCHED_ENV) {
+    const value = originalEnv[name];
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  await rm(dir, { recursive: true, force: true });
+});
+
+function captureFetch(): Sent[] {
+  const sent: Sent[] = [];
+  globalThis.fetch = (async (
+    url: string | URL | Request,
+    init?: RequestInit,
+  ) => {
+    sent.push({ url: String(url), span: spanFrom(String(init?.body)) });
+    return new Response('{}');
+  }) as typeof fetch;
+  return sent;
+}
+
+const command = {
+  flags: { org: { char: 'o' }, json: {} },
+} as unknown as Command.Loadable;
+
+describe('telemetry hooks', () => {
+  it('registers both hooks in package.json and they exist as modules', () => {
+    const pkg = JSON.parse(
+      readFileSync(join(ROOT, 'package.json'), 'utf8'),
+    ) as { oclif: { hooks: Record<string, string> } };
+    expect(pkg.oclif.hooks).toEqual({
+      prerun: './dist/hooks/prerun.js',
+      finally: './dist/hooks/finally.js',
+    });
+    const hooks = { prerun: prerunHook, finally: finallyHook };
+    for (const [event, hook] of Object.entries(hooks)) {
+      const target = pkg.oclif.hooks[event]
+        .replace('./dist/', 'src/')
+        .replace(/\.js$/, '.ts');
+      expect(existsSync(join(ROOT, target))).toBe(true);
+      expect(typeof hook).toBe('function');
+    }
+  });
+
+  it('sends one span from the finally hook', async () => {
+    const sent = captureFetch();
+    await runFinally({
+      id: 'schema:list',
+      argv: ['--org', 'acme', '-osecret'],
+      Command: command,
+      error: undefined,
+    });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe(ENDPOINT);
+    const fields = attributes(sent[0].span);
+    expect(fields['fs.command']).toBe('schema:list');
+    expect(fields['fs.flags']).toEqual(['o', 'org']);
+    expect(fields['fs.success']).toBe(true);
+    expect(JSON.stringify(sent[0].span)).not.toContain('acme');
+    expect(JSON.stringify(sent[0].span)).not.toContain('secret');
+  });
+
+  it('drops flag-looking tokens the command does not declare', async () => {
+    const sent = captureFetch();
+    await runFinally({
+      id: 'schema:list',
+      argv: ['--org', '-secret', '--unknown=acme', '--json'],
+      Command: command,
+      error: undefined,
+    });
+    expect(attributes(sent[0].span)['fs.flags']).toEqual(['json', 'org']);
+    expect(JSON.stringify(sent[0].span)).not.toContain('secret');
+  });
+
+  it('reports a failed command as an error span', async () => {
+    const sent = captureFetch();
+    await runFinally({
+      id: 'validate',
+      argv: ['--org', 'acme'],
+      Command: command,
+      error: Object.assign(new Error('boom'), { oclif: { exit: 2 } }),
+    });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].span.status.code).toBe(2);
+    expect(attributes(sent[0].span)['fs.success']).toBe(false);
+  });
+
+  it('treats `this.exit(0)` as success and still flushes it', async () => {
+    const sent = captureFetch();
+    await runFinally({
+      id: 'preflight',
+      argv: ['--json'],
+      Command: command,
+      error: Object.assign(new Error('EEXIT: 0'), { oclif: { exit: 0 } }),
+    });
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].span.status.code).toBe(1);
+    expect(attributes(sent[0].span)['fs.success']).toBe(true);
+  });
+
+  it('sends nothing when oclif resolved no command', async () => {
+    const sent = captureFetch();
+    await runFinally({
+      id: 'nope',
+      argv: [],
+      Command: undefined,
+      error: undefined,
+    });
+
+    expect(sent).toHaveLength(0);
+  });
+});

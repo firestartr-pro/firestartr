@@ -38,7 +38,11 @@
       "@oclif/plugin-help"
     ],
     "helpClass": "./dist/help.js",
-    "topicSeparator": " "
+    "topicSeparator": " ",
+    "hooks": {
+      "prerun": "./dist/hooks/prerun.js",
+      "finally": "./dist/hooks/finally.js"
+    }
   },
   "dependencies": {
     "@firestartr/firestartr-claims_schemas": "3.2.0",
