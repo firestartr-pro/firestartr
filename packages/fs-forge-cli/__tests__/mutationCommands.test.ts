@@ -269,19 +269,6 @@ describe('mutation command arguments', () => {
     expect(result.error).toBeDefined();
     expect(MockCreateGitHubApi).not.toHaveBeenCalled();
   });
-
-  it('no longer accepts --diff on create commands', async () => {
-    const args = CreateGroup.examples[0]
-      .replace('<%= config.bin %> <%= command.id %> ', '')
-      .split(' ');
-    args.push('--diff');
-
-    const result = await captureOutput(() =>
-      CreateGroup.run(args, { root: process.cwd() }),
-    );
-
-    expect(result.error?.message).toContain('Nonexistent flag: --diff');
-  });
 });
 
 describe('edit --wait-for-checks forwarding', () => {

@@ -11,6 +11,7 @@ import { RenderClaims, RenderedCrMap } from './types';
 import { renderClaims } from './claims-render';
 import logger from '../logger';
 import { validateSubReferences } from '../validations/crossReferences';
+import { validateSecretsClaimTemplates } from '../validations/secretsClaimTemplates';
 import { validateComponentPagesPath } from '../validations/componentPagesPath';
 import { validateGithubOrgSettingsSingleton } from '../validations/githubOrgSettings';
 import {
@@ -56,6 +57,7 @@ export async function render(
 
   try {
     validateSubReferences(data.renderClaims);
+    validateSecretsClaimTemplates(data.renderClaims);
     validateComponentPagesPath(data.renderClaims);
     validateClaimRefOwnership(data.fullCrs, result);
     validateTfStateKeyUniqueness(fullCrSet);

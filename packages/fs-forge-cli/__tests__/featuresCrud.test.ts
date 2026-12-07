@@ -344,10 +344,13 @@ describe('Feature CRUD', () => {
     const help = JSON.parse(stdout);
 
     expect(help.flags.map(({path}: {path: string}) => path)).toEqual(
-      expect.arrayContaining(['name', 'feature']),
-    );
-    expect(help.flags.map(({path}: {path: string}) => path)).not.toContain(
-      'diff',
+      expect.arrayContaining([
+        'name',
+        'feature',
+        'diff',
+        'show-defaults',
+        'json',
+      ]),
     );
     expect(help.flags.map(({path}: {path: string}) => path)).not.toContain(
       'ascii',

@@ -7,6 +7,7 @@ import { deriveVariantGroups } from '../utils/deriveFlags.js';
 
 import type { AuditTrailOptions } from './auditIssue.js';
 import type { ClaimKind } from './definitions.js';
+import type { ClaimOriginFlags } from '../utils/claimOrigins.js';
 import type { VariantGroup } from '../utils/deriveFlags.js';
 
 export const ORG_FLAG = Flags.string({
@@ -53,29 +54,37 @@ export const MUTATION_CONTROL_FLAGS = {
   }),
 };
 
+function buildAuditTrailFlags(dependsOnCommit: boolean) {
+  const commitDep = dependsOnCommit ? { dependsOn: ['commit'] } : {};
+  return {
+    issue: Flags.integer({
+      description:
+        'Link the commit to an existing claims-repo issue (adds "Closes #N" to the claim PR)',
+      ...commitDep,
+      exclusive: ['create-issue'],
+    }),
+    'create-issue': Flags.boolean({
+      description:
+        'Open an issue in the claims repo before committing, then link it to the claim PR',
+      ...commitDep,
+      exclusive: ['issue'],
+    }),
+    'issue-title': Flags.string({
+      description: 'Title for the issue opened by --create-issue',
+      dependsOn: ['create-issue'],
+    }),
+    'issue-body': Flags.string({
+      description: 'Body for the issue opened by --create-issue',
+      dependsOn: ['create-issue'],
+    }),
+  };
+}
+
 /** The audit-trail flags every `--commit` command carries. */
-export const AUDIT_TRAIL_FLAGS = {
-  issue: Flags.integer({
-    description:
-      'Link the commit to an existing claims-repo issue (adds "Closes #N" to the claim PR)',
-    dependsOn: ['commit'],
-    exclusive: ['create-issue'],
-  }),
-  'create-issue': Flags.boolean({
-    description:
-      'Open an issue in the claims repo before committing, then link it to the claim PR',
-    dependsOn: ['commit'],
-    exclusive: ['issue'],
-  }),
-  'issue-title': Flags.string({
-    description: 'Title for the issue opened by --create-issue',
-    dependsOn: ['create-issue'],
-  }),
-  'issue-body': Flags.string({
-    description: 'Body for the issue opened by --create-issue',
-    dependsOn: ['create-issue'],
-  }),
-};
+export const AUDIT_TRAIL_FLAGS = buildAuditTrailFlags(true);
+
+/** The audit-trail flags for commands that always commit without a `--commit` flag. */
+export const STANDALONE_AUDIT_TRAIL_FLAGS = buildAuditTrailFlags(false);
 
 /** Maps the parsed `--issue*` flags onto the audit-trail options. */
 export function auditTrailOptions(flags: {
@@ -89,6 +98,55 @@ export function auditTrailOptions(flags: {
     createIssue: flags['create-issue'],
     issueTitle: flags['issue-title'],
     issueBody: flags['issue-body'],
+  };
+}
+
+/** The `--diff`/`--show-defaults`/`--json` flags every mutation command carries. */
+export interface ClaimPresentationOptions {
+  diff?: boolean;
+  showDefaults?: boolean;
+  json?: boolean;
+}
+
+/** `--json` is a rendering of the diff, never a standalone output. */
+export function validatePresentation(
+  presentation: ClaimPresentationOptions,
+): void {
+  if (
+    presentation.json === true &&
+    presentation.diff !== true &&
+    presentation.showDefaults !== true
+  ) {
+    throw new Error('--json requires --diff or --show-defaults');
+  }
+}
+
+/** The part of oclif's `parse()` metadata that says where a flag value came from. */
+interface ParsedFlagMetadata {
+  flags?: Record<string, { setFromDefault?: boolean } | undefined>;
+}
+
+/**
+ * Splits the parsed flags into the ones the user passed and the ones oclif
+ * filled from a schema default, so a built claim can be attributed to its
+ * origins. `flagClaimPaths` maps a flag whose claim path is not its flag name
+ * (the generated `--feature`) to that path.
+ */
+export function claimOriginFlags(
+  flags: Record<string, unknown>,
+  metadata: ParsedFlagMetadata,
+  flagClaimPaths: Record<string, string> = {},
+): ClaimOriginFlags {
+  const defaultFlagNames = Object.entries(metadata.flags ?? {})
+    .filter(([, entry]) => entry?.setFromDefault === true)
+    .map(([name]) => name);
+  const fromDefault = new Set(defaultFlagNames);
+  const claimPath = (flagName: string) => flagClaimPaths[flagName] ?? flagName;
+  return {
+    flagPaths: Object.keys(flags)
+      .filter((name) => !fromDefault.has(name))
+      .map(claimPath),
+    defaultPaths: defaultFlagNames.map(claimPath),
   };
 }
 

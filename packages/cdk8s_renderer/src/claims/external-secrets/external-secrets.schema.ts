@@ -46,6 +46,29 @@ export default {
             required: ['secretName'],
           },
         },
+        templates: {
+          type: 'array',
+          description:
+            'Extra keys of the target Secret composed from pulled secrets of the same claim.',
+          items: {
+            additionalProperties: false,
+            type: 'object',
+            properties: {
+              secretName: {
+                type: 'string',
+                description:
+                  'Key name in the target Secret. Only letters, digits, hyphens and underscores, so other claims can reference it with ref:secretsclaim:<claim>:<key>.',
+                pattern: '^([a-zA-Z0-9_-]+)$',
+              },
+              value: {
+                type: 'string',
+                description:
+                  'String that interpolates pulled secrets with ${{ ref:secretsclaim:<claim>:<key> }}.',
+              },
+            },
+            required: ['secretName', 'value'],
+          },
+        },
       },
     },
     PushSecretsSection: {
