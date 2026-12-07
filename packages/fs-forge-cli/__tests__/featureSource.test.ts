@@ -56,6 +56,12 @@ describe('feature source', () => {
     ).rejects.toThrow('Local feature sources require relative schema URLs');
   });
 
+  it('reports a Feature the source lacks as unknown', async () => {
+    await expect(source.readFeatureSchema('plain', '1.0.0')).rejects.toThrow(
+      'Unknown Feature: plain',
+    );
+  });
+
   it('resolves documents from the feature index manifest', async () => {
     const indexedSource = createFeatureSource(INDEXED_DOCUMENT_SOURCE);
 
