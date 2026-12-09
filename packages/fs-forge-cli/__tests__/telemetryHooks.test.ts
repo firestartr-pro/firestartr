@@ -114,7 +114,7 @@ function captureFetch(): Sent[] {
 }
 
 const command = {
-  flags: { org: { char: 'o' }, json: {} },
+  flags: { org: { char: 'o' }, json: {}, wait: { allowNo: true } },
 } as unknown as Command.Loadable;
 
 describe('telemetry hooks', () => {
@@ -134,6 +134,17 @@ describe('telemetry hooks', () => {
       expect(existsSync(join(ROOT, target))).toBe(true);
       expect(typeof hook).toBe('function');
     }
+  });
+
+  it('records negated spellings of allowNo flags', async () => {
+    const sent = captureFetch();
+    await runFinally({
+      id: 'schema:list',
+      argv: ['--no-wait'],
+      Command: command,
+      error: undefined,
+    });
+    expect(attributes(sent[0].span)['fs.flags']).toEqual(['no-wait']);
   });
 
   it('sends one log record from the finally hook', async () => {

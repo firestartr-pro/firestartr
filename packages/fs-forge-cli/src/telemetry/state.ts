@@ -104,8 +104,18 @@ function explicitToggle(value: string | undefined): boolean | undefined {
   return undefined;
 }
 
+/** Set to a URL or a version, never to a boolean. */
+const PRESENCE_CI_VARIABLES: readonly string[] = [
+  'JENKINS_URL',
+  'TEAMCITY_VERSION',
+];
+
 export function isCi(env: NodeJS.ProcessEnv = process.env): boolean {
-  return CI_VARIABLES.some((name) => truthy(env[name]));
+  return CI_VARIABLES.some((name) =>
+    PRESENCE_CI_VARIABLES.includes(name)
+      ? !!env[name]?.trim()
+      : truthy(env[name]),
+  );
 }
 
 export type TelemetryReason =

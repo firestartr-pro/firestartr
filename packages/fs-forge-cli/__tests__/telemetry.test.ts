@@ -308,6 +308,9 @@ describe('telemetryDecision', () => {
   it('detects common CI providers', () => {
     expect(isCi(env({ BUILDKITE: 'true' }))).toBe(true);
     expect(isCi(env({ CI: '0' }))).toBe(false);
+    expect(isCi(env({ JENKINS_URL: 'https://ci.example.com/' }))).toBe(true);
+    expect(isCi(env({ TEAMCITY_VERSION: '2024.1' }))).toBe(true);
+    expect(isCi(env({ JENKINS_URL: '  ' }))).toBe(false);
   });
 });
 

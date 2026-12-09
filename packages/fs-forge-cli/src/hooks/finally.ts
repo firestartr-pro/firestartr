@@ -13,10 +13,12 @@ function declaredFlags(flags: Record<string, unknown> | undefined) {
   const known = new Set<string>();
   for (const [name, definition] of Object.entries(flags ?? {})) {
     known.add(name);
-    const { char, aliases } = definition as {
+    const { char, aliases, allowNo } = definition as {
       char?: string;
       aliases?: string[];
+      allowNo?: boolean;
     };
+    if (allowNo) known.add(`no-${name}`);
     if (char) known.add(char);
     for (const alias of aliases ?? []) known.add(alias);
   }
