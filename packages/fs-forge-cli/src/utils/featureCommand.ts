@@ -12,6 +12,7 @@ import {
 import { DEFAULT_FEATURE_SOURCE } from './featureSource.js';
 
 import type { FlagSpec } from './deriveFlags.js';
+import type { FeatureTargetArgv } from '../features/dynamicFlags.js';
 
 export const COMPONENT_ARG = {
   component: Args.string({ description: 'ComponentClaim name' }),
@@ -79,15 +80,20 @@ export abstract class FeatureSchemaCommand extends Command {
    * The Feature version the target claim already pins, used when the argv pins
    * none. Only a command that edits a stored reference can know it.
    */
-  protected async pinnedFeatureVersion(): Promise<string | undefined> {
+  protected async pinnedFeatureVersion(
+    _feature: string,
+    _target: FeatureTargetArgv,
+  ): Promise<string | undefined> {
     return undefined;
   }
 
   protected async init(): Promise<void> {
     await super.init();
-    const resolved = await resolveFeatureArgs(this.argv, () =>
-      this.pinnedFeatureVersion(),
-    );
+    const resolved = await resolveFeatureArgs(this.argv, {
+      flags: this.ctor.flags,
+      pinnedVersion: (feature, target) =>
+        this.pinnedFeatureVersion(feature, target),
+    });
     if (!resolved) return;
     this.featureSchema = resolved.schema;
     this.featureSpecs = resolved.specs;

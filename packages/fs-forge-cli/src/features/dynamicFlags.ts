@@ -5,6 +5,7 @@ import { resolveFeatureSchema } from '../utils/featureSchema.js';
 import { DEFAULT_FEATURE_SOURCE } from '../utils/featureSource.js';
 import { runtimeFlags } from '../utils/runtimeFlags.js';
 
+import type { FlagInput } from '@oclif/core/interfaces';
 import type { FlagSpec } from '../utils/deriveFlags.js';
 
 /** The fixed Feature-reference fields every Feature command accepts. */
@@ -20,6 +21,19 @@ export interface ResolvedFeatureArgs {
   specs: FlagSpec[];
 }
 
+/**
+ * The target a Feature command names in its argv: the positional COMPONENT,
+ * `--file` and `--org`.
+ */
+export interface FeatureTargetArgv {
+  component?: string;
+  file?: string;
+  org?: string;
+}
+
+/** A flag token, with its value when it is written `--flag=value`. */
+const FLAG_TOKEN = /^(-{1,2}[A-Za-z][\w.-]*)(?:=(.*))?$/;
+
 function rawFlag(argv: string[], name: string): string | undefined {
   const prefix = `--${name}=`;
   const inline = argv.find((value) => value.startsWith(prefix));
@@ -27,6 +41,75 @@ function rawFlag(argv: string[], name: string): string | undefined {
   const index = argv.indexOf(`--${name}`);
   const value = index >= 0 ? argv[index + 1] : undefined;
   return value?.startsWith('-') ? undefined : value;
+}
+
+/** Whether a flag takes the next argv token as its value. */
+function takesValue(
+  flag: string,
+  argSpecs: FlagSpec[],
+  flags: FlagInput,
+): boolean {
+  // `--no-wait`, `--no-wait-for-checks` and `--no-args.<x>` are negations.
+  if (flag.startsWith('--no-')) return false;
+  const name = flag.replace(/^--?/, '');
+  const spec = argSpecs.find((candidate) => candidate.path === name);
+  if (spec) return spec.type !== 'boolean';
+  return flags[name]?.type !== 'boolean';
+}
+
+/**
+ * Reads the target a Feature command names in an argv whose `args.*` flags
+ * oclif cannot parse yet. Only the schema says which `args.*` flags are
+ * booleans, so `argSpecs` answers first and `flags` covers the rest.
+ */
+export function findFeatureTarget(
+  argv: string[],
+  options: { argSpecs: FlagSpec[]; flags: FlagInput },
+): FeatureTargetArgv {
+  const target: FeatureTargetArgv = {};
+  for (let index = 0; index < argv.length; index++) {
+    const match = FLAG_TOKEN.exec(argv[index]);
+    if (!match) {
+      target.component ??= argv[index];
+      continue;
+    }
+    const [, flag, inline] = match;
+    const value =
+      inline ??
+      (takesValue(flag, options.argSpecs, options.flags)
+        ? argv[++index]
+        : undefined);
+    if (flag === '--file' || flag === '-f') target.file = value;
+    if (flag === '--org') target.org = value;
+  }
+  return target;
+}
+
+/** The `args.*` flag specs a Feature schema derives, plus the raw JSON one. */
+function featureArgSpecs(schema: Record<string, unknown>): FlagSpec[] {
+  return [
+    {
+      path: 'args.json',
+      type: 'string',
+      required: false,
+      description: 'Raw JSON object for all Feature args',
+      multiple: false,
+    },
+    ...deriveFlags(schema, 'args'),
+  ];
+}
+
+export interface FeatureArgsOptions {
+  /** The command's own flags, whose booleans take no value in the argv. */
+  flags?: FlagInput;
+  /**
+   * The version the target claim pins, asked only when the argv pins none. It
+   * gets the target read from the argv, since the pin needs that claim.
+   */
+  pinnedVersion?: (
+    feature: string,
+    target: FeatureTargetArgv,
+  ) => Promise<string | undefined>;
 }
 
 /**
@@ -38,7 +121,7 @@ function rawFlag(argv: string[], name: string): string | undefined {
  */
 export async function resolveFeatureArgs(
   argv: string[],
-  pinnedVersion?: () => Promise<string | undefined>,
+  options: FeatureArgsOptions = {},
 ): Promise<ResolvedFeatureArgs | undefined> {
   const name = rawFlag(argv, 'name');
   if (!name) return undefined;
@@ -50,27 +133,26 @@ export async function resolveFeatureArgs(
     return undefined;
   }
   const source = sourceFlag ?? DEFAULT_FEATURE_SOURCE;
+  const refresh = argv.includes('--refresh');
   let version = rawFlag(argv, 'version');
-  if (version === undefined && rawFlag(argv, 'ref') === undefined) {
-    version = await pinnedVersion?.();
+  if (
+    version === undefined &&
+    rawFlag(argv, 'ref') === undefined &&
+    options.pinnedVersion
+  ) {
+    // The index's current schema is the one `main` resolves, and it is the only
+    // thing that says which `args.*` tokens take a value, so resolve it before
+    // asking for the pin: the pin lives in the claim the argv names.
+    const current = await resolveFeatureSchema(source, name, { refresh });
+    const argSpecs = featureArgSpecs(current);
+    version = await options.pinnedVersion(
+      name,
+      findFeatureTarget(argv, { argSpecs, flags: options.flags ?? {} }),
+    );
+    if (version === undefined) return { schema: current, specs: argSpecs };
   }
-  const schema = await resolveFeatureSchema(source, name, {
-    version,
-    refresh: argv.includes('--refresh'),
-  });
-  return {
-    schema,
-    specs: [
-      {
-        path: 'args.json',
-        type: 'string',
-        required: false,
-        description: 'Raw JSON object for all Feature args',
-        multiple: false,
-      },
-      ...deriveFlags(schema, 'args'),
-    ],
-  };
+  const schema = await resolveFeatureSchema(source, name, { version, refresh });
+  return { schema, specs: featureArgSpecs(schema) };
 }
 
 /**
