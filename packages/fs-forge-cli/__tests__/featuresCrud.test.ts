@@ -45,6 +45,13 @@ const COMPONENT_WITH_FEATURES = join(
   'valid',
   'component-with-features.yaml',
 );
+const COMPONENT_WITH_PINNED_FEATURE = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-pinned-version.yaml',
+);
 
 beforeAll(() => {
   process.env.FS_FORGE_FEATURE_CACHE_DIR = join(
@@ -118,6 +125,82 @@ describe('Feature CRUD', () => {
     expect(features).toEqual([
       {name: 'feature_a', ref: 'next', args: {enabled: false}},
       {name: 'other', ref: 'main', args: {}},
+    ]);
+  });
+
+  it('edits a Feature against the version the claim pins', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '-f',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--no-args.pinned_only',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '1.8.1',
+        args: {pinned_only: false},
+      },
+    ]);
+  });
+
+  it('validates the merged args against the version the claim pins', async () => {
+    const {error} = await run(FeaturesEdit, [
+      '-f',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--args.json',
+      '{"current_only":"x"}',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('must NOT have additional properties');
+  });
+
+  it('resolves the args of --version over the version the claim pins', async () => {
+    const {error} = await run(FeaturesEdit, [
+      '-f',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--version',
+      '2.0.0',
+      '--no-args.pinned_only',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('Nonexistent flag: --no-args.pinned_only');
+  });
+
+  it('resolves a --ref pin against the current version of the Feature index', async () => {
+    const {stdout, error} = await run(FeaturesAdd, [
+      '-f',
+      COMPONENT,
+      '--name',
+      'release_please',
+      '--ref',
+      'main',
+      '--args.current_only',
+      'x',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {name: 'release_please', ref: 'main', args: {current_only: 'x'}},
     ]);
   });
 
