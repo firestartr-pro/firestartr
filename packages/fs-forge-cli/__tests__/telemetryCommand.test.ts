@@ -85,6 +85,17 @@ describe('fs-forge telemetry', () => {
     expect(loadTelemetryState(path)).toEqual({ enabled: false });
   });
 
+  it('reports the pinned installation id without persisting it', async () => {
+    const pinned = '123e4567-e89b-42d3-a456-426614174000';
+    process.env.FS_FORGE_INSTALLATION_ID = pinned;
+    const { stdout } = await runCommand(Telemetry, ['status', '--json']);
+    expect(JSON.parse(stdout).installation_id).toBe(pinned);
+    expect(
+      loadTelemetryState(join(dir, 'firestartr', 'telemetry.json'))
+        .installation_id,
+    ).toBeUndefined();
+  });
+
   it('rejects --forget outside disable', async () => {
     const { error } = await runCommand(Telemetry, ['enable', '--forget']);
     expect(String(error)).toMatch(/--forget/);

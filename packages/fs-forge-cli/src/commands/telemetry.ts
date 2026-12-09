@@ -3,6 +3,7 @@ import { Args, Command, Flags } from '@oclif/core';
 import {
   customEndpoint,
   detectChannel,
+  isUuid,
   loadTelemetryState,
   saveTelemetryState,
   telemetryDecision,
@@ -67,6 +68,8 @@ export default class Telemetry extends Command {
     const endpoint = telemetryEndpoint();
     const channel = detectChannel(this.config.root);
     const decision = telemetryDecision(process.env, state, endpoint, channel);
+    // A valid pinned id wins over the stored one, as in ensureInstallationId().
+    const pinnedId = process.env.FS_FORGE_INSTALLATION_ID?.trim();
     const details = {
       enabled: decision.enabled,
       reason: decision.reason,
@@ -75,7 +78,8 @@ export default class Telemetry extends Command {
         customEndpoint() && endpoint === customEndpoint()
           ? 'custom'
           : 'firestartr',
-      installation_id: state.installation_id ?? null,
+      installation_id:
+        (isUuid(pinnedId) ? pinnedId : state.installation_id) ?? null,
       state_path: statePath,
       endpoint: endpoint ?? null,
     };
