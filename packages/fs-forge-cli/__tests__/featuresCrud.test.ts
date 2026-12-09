@@ -5,9 +5,11 @@ import {
   describe,
   expect,
   it,
+  jest,
 } from '@jest/globals';
 import {Command, Config} from '@oclif/core';
 import {captureOutput} from '@oclif/test';
+import * as childProcess from 'child_process';
 import {tmpdir} from 'os';
 import {join} from 'path';
 import YAML from 'yaml';
@@ -19,6 +21,8 @@ import FeaturesList from '../src/commands/features/list';
 import FeaturesRemove from '../src/commands/features/remove';
 import Validate from '../src/commands/validate';
 import CustomHelp from '../src/help';
+
+jest.mock('child_process', () => ({execFileSync: jest.fn()}));
 
 const ROOT = process.cwd();
 const ORIGINAL_CACHE_DIR = process.env.FS_FORGE_FEATURE_CACHE_DIR;
@@ -271,6 +275,83 @@ describe('Feature CRUD', () => {
       if (config === undefined) delete env.FS_FORGE_CONFIG;
       else env.FS_FORGE_CONFIG = config;
     }
+  });
+
+  it('reads the org of a positional COMPONENT from FSCRT_ORG', async () => {
+    const env = process.env;
+    const {FSCRT_ORG: org, GITHUB_TOKEN: token} = env;
+    const gh = childProcess.execFileSync as unknown as jest.Mock;
+    gh.mockImplementation(() => {
+      throw new Error('gh is not available');
+    });
+    env.FSCRT_ORG = 'acme';
+    delete env.GITHUB_TOKEN;
+    try {
+      const {error} = await run(FeaturesEdit, [
+        '--source',
+        RELEASED_FEATURE_SOURCE,
+        '--name',
+        'release_please',
+        'my-component',
+      ]);
+
+      expect(error?.message).toContain('GITHUB_TOKEN is required');
+    } finally {
+      gh.mockReset();
+      if (org === undefined) delete env.FSCRT_ORG;
+      else env.FSCRT_ORG = org;
+      if (token === undefined) delete env.GITHUB_TOKEN;
+      else env.GITHUB_TOKEN = token;
+    }
+  });
+
+  it('reads the COMPONENT positional after a pinned-only boolean arg flag', async () => {
+    const {error} = await run(FeaturesEdit, [
+      '--args.pinned_only',
+      'my-component',
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('--org or FSCRT_ORG is required');
+  });
+
+  it('reads the file target after a pinned-only boolean arg flag', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--args.pinned_only',
+      '--file',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '1.8.1',
+        args: {pinned_only: true},
+      },
+    ]);
+  });
+
+  it('reads a COMPONENT positional that starts with a short flag letter', async () => {
+    const {error} = await run(FeaturesEdit, [
+      'offline',
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('--org or FSCRT_ORG is required');
   });
 
   it('falls back to the current version when the claim pins a ref', async () => {
