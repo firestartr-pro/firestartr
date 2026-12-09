@@ -29,9 +29,16 @@ function rawFlag(argv: string[], name: string): string | undefined {
   return value?.startsWith('-') ? undefined : value;
 }
 
-/** Resolves the schema-derived `args.*` flags for `--name <feature>`. */
+/**
+ * Resolves the schema-derived `args.*` flags for `--name <feature>`.
+ *
+ * `--version` decides the version. A `--ref` pin is a git reference, not a
+ * version, so the Feature index decides, as it does for a command that passes
+ * no `pinnedVersion`: only `features edit` knows the version the claim pins.
+ */
 export async function resolveFeatureArgs(
   argv: string[],
+  pinnedVersion?: () => Promise<string | undefined>,
 ): Promise<ResolvedFeatureArgs | undefined> {
   const name = rawFlag(argv, 'name');
   if (!name) return undefined;
@@ -43,8 +50,12 @@ export async function resolveFeatureArgs(
     return undefined;
   }
   const source = sourceFlag ?? DEFAULT_FEATURE_SOURCE;
+  let version = rawFlag(argv, 'version');
+  if (version === undefined && rawFlag(argv, 'ref') === undefined) {
+    version = await pinnedVersion?.();
+  }
   const schema = await resolveFeatureSchema(source, name, {
-    version: rawFlag(argv, 'version'),
+    version,
     refresh: argv.includes('--refresh'),
   });
   return {

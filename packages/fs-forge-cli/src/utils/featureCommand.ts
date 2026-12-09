@@ -75,9 +75,19 @@ export abstract class FeatureSchemaCommand extends Command {
   protected featureSchema: Record<string, unknown> | undefined;
   protected featureSpecs: FlagSpec[] = [];
 
+  /**
+   * The Feature version the target claim already pins, used when the argv pins
+   * none. Only a command that edits a stored reference can know it.
+   */
+  protected async pinnedFeatureVersion(): Promise<string | undefined> {
+    return undefined;
+  }
+
   protected async init(): Promise<void> {
     await super.init();
-    const resolved = await resolveFeatureArgs(this.argv);
+    const resolved = await resolveFeatureArgs(this.argv, () =>
+      this.pinnedFeatureVersion(),
+    );
     if (!resolved) return;
     this.featureSchema = resolved.schema;
     this.featureSpecs = resolved.specs;
