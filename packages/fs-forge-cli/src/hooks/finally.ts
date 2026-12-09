@@ -41,6 +41,7 @@ const hook: Hook.Finally = async ({ id, argv, Command, error, config }) => {
     startedAt: timing.startedAt,
     finishedAt: timing.finishedAt,
     cliVersion: config.version,
+    root: config.root,
     knownFlags: declaredFlags(Command.flags),
   });
   // A failing command (and any `this.exit`) makes oclif call process.exit(),

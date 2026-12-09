@@ -29,6 +29,7 @@ interface LogRecord {
 
 interface Sent {
   url: string;
+  headers: Record<string, string>;
   span: LogRecord;
 }
 
@@ -72,7 +73,7 @@ async function runFinally(options: {
 let dir: string;
 let originalFetch: typeof globalThis.fetch;
 const TOUCHED_ENV = [
-  'FS_FORGE_CONFIG',
+  'XDG_CONFIG_HOME',
   'FS_FORGE_TELEMETRY_ENDPOINT',
   'FS_FORGE_TELEMETRY',
   'DO_NOT_TRACK',
@@ -85,7 +86,7 @@ beforeEach(async () => {
   originalEnv = Object.fromEntries(
     TOUCHED_ENV.map((name) => [name, process.env[name]]),
   );
-  process.env.FS_FORGE_CONFIG = join(dir, 'config.yaml');
+  process.env.XDG_CONFIG_HOME = dir;
   process.env.FS_FORGE_TELEMETRY_ENDPOINT = ENDPOINT;
   process.env.FS_FORGE_TELEMETRY = '1';
   delete process.env.DO_NOT_TRACK;
@@ -107,7 +108,11 @@ function captureFetch(): Sent[] {
     url: string | URL | Request,
     init?: RequestInit,
   ) => {
-    sent.push({ url: String(url), span: spanFrom(String(init?.body)) });
+    sent.push({
+      url: String(url),
+      headers: init?.headers as Record<string, string>,
+      span: spanFrom(String(init?.body)),
+    });
     return new Response('{}');
   }) as typeof fetch;
   return sent;
@@ -159,9 +164,14 @@ describe('telemetry hooks', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].url).toBe(ENDPOINT);
     const fields = attributes(sent[0].span);
+    expect(sent[0].headers['x-fs-installation-id']).toBe(
+      fields['fs.installation_id'],
+    );
+    expect(fields['fs.kind']).toBe('interactive');
+    expect(fields['fs.channel']).toBe('dev');
     expect(fields['fs.command']).toBe('schema:list');
     expect(fields['fs.flags']).toEqual(['o', 'org']);
-    expect(fields['fs.success']).toBe(true);
+    expect(fields['fs.result']).toBe('success');
     expect(typeof fields['fs.duration_ms']).toBe('string');
     expect(sent[0].span.body.stringValue).toBe('');
     expect(JSON.stringify(sent[0].span)).not.toContain('acme');
@@ -191,7 +201,7 @@ describe('telemetry hooks', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].span.severityNumber).toBe(17);
-    expect(attributes(sent[0].span)['fs.success']).toBe(false);
+    expect(attributes(sent[0].span)['fs.result']).toBe('failure');
   });
 
   it('treats `this.exit(0)` as success and still flushes it', async () => {
@@ -205,7 +215,7 @@ describe('telemetry hooks', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].span.severityNumber).toBe(9);
-    expect(attributes(sent[0].span)['fs.success']).toBe(true);
+    expect(attributes(sent[0].span)['fs.result']).toBe('success');
   });
 
   it('sends nothing when oclif resolved no command', async () => {

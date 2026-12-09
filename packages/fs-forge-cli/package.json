@@ -28,7 +28,8 @@
     "dist/",
     "bin/",
     "schemas/",
-    "oclif.manifest.json"
+    "oclif.manifest.json",
+    "TELEMETRY.md"
   ],
   "oclif": {
     "bin": "fs-forge",

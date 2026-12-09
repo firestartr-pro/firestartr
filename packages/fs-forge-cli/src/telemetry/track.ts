@@ -2,25 +2,31 @@ import { telemetryEndpoint } from './state.js';
 
 /** Attributes the collector keeps. Anything else is dropped in transit too. */
 export const ALLOWED_ATTRIBUTES = [
-  'fs.install_id',
+  'fs.installation_id',
   'fs.command',
   'fs.flags',
   'fs.cli_version',
   'fs.node_version',
-  'fs.os',
-  'fs.is_ci',
-  'fs.success',
+  'os.type',
+  'host.arch',
+  'fs.kind',
+  'fs.channel',
+  'fs.result',
   'fs.duration_ms',
 ] as const;
 
 export interface TelemetryEvent {
   command: string;
   flags: string[];
-  installId: string;
+  installationId: string;
   cliVersion: string;
   nodeVersion: string;
+  /** OpenTelemetry `os.type`: linux, darwin, windows. */
   os: string;
-  isCi: boolean;
+  /** OpenTelemetry `host.arch`: amd64, arm64... */
+  arch: string;
+  kind: 'interactive' | 'ci';
+  channel: 'release' | 'dev';
   success: boolean;
   /** Milliseconds since the Unix epoch, from the prerun hook. */
   startedAt: number;
@@ -66,6 +72,17 @@ export function flagNames(
   return [...names].filter((name) => !known || known.has(name)).sort();
 }
 
+/** Node's `process.platform` as OpenTelemetry `os.type`. */
+export function osType(platform: string = process.platform): string {
+  return platform === 'win32' ? 'windows' : platform;
+}
+
+/** Node's `process.arch` as OpenTelemetry `host.arch`. */
+export function hostArch(arch: string = process.arch): string {
+  const names: Record<string, string> = { x64: 'amd64', ia32: 'x86' };
+  return names[arch] ?? arch;
+}
+
 function stringAttribute(key: string, value: string) {
   return { key, value: { stringValue: value } };
 }
@@ -98,7 +115,7 @@ export function buildPayload(event: TelemetryEvent): Record<string, unknown> {
                 // Empty on purpose: the body is free text and carries no data.
                 body: { stringValue: '' },
                 attributes: [
-                  stringAttribute('fs.install_id', event.installId),
+                  stringAttribute('fs.installation_id', event.installationId),
                   stringAttribute('fs.command', event.command),
                   {
                     key: 'fs.flags',
@@ -112,9 +129,14 @@ export function buildPayload(event: TelemetryEvent): Record<string, unknown> {
                   },
                   stringAttribute('fs.cli_version', event.cliVersion),
                   stringAttribute('fs.node_version', event.nodeVersion),
-                  stringAttribute('fs.os', event.os),
-                  { key: 'fs.is_ci', value: { boolValue: event.isCi } },
-                  { key: 'fs.success', value: { boolValue: event.success } },
+                  stringAttribute('os.type', event.os),
+                  stringAttribute('host.arch', event.arch),
+                  stringAttribute('fs.kind', event.kind),
+                  stringAttribute('fs.channel', event.channel),
+                  stringAttribute(
+                    'fs.result',
+                    event.success ? 'success' : 'failure',
+                  ),
                   {
                     key: 'fs.duration_ms',
                     value: {
@@ -148,7 +170,12 @@ export async function track(
   try {
     await fetchImpl(endpoint, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        // The WAF cannot read the OTLP body: it limits by this header, and the
+        // collector stamps `fs.installation_id` from it.
+        'x-fs-installation-id': event.installationId,
+      },
       body: JSON.stringify(buildPayload(event)),
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });

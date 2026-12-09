@@ -1569,16 +1569,23 @@
           "required": false
         }
       },
-      "description": "Show or change anonymous usage telemetry (command name, flag names, versions, OS, CI, success)",
+      "description": "Show or change anonymous usage telemetry (command name, flag names, versions, OS, architecture, CI, result, duration)",
       "examples": [
         "<%= config.bin %> <%= command.id %> status",
         "<%= config.bin %> <%= command.id %> disable",
+        "<%= config.bin %> <%= command.id %> disable --forget",
         "<%= config.bin %> <%= command.id %> status --json"
       ],
       "flags": {
         "json": {
           "description": "Output as JSON",
           "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "forget": {
+          "description": "With disable: also delete the local installation id",
+          "name": "forget",
           "allowNo": false,
           "type": "boolean"
         }

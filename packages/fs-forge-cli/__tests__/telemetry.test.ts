@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -6,11 +6,15 @@ import {
   ALLOWED_ATTRIBUTES,
   buildPayload,
   flagNames,
+  hostArch,
+  osType,
   track,
 } from '../src/telemetry/track';
 import type { TelemetryEvent, TrackOptions } from '../src/telemetry/track';
 import {
-  ensureInstallId,
+  customEndpoint,
+  detectChannel,
+  ensureInstallationId,
   isCi,
   loadTelemetryState,
   saveTelemetryState,
@@ -24,11 +28,13 @@ function event(overrides: Partial<TelemetryEvent> = {}): TelemetryEvent {
   return {
     command: 'validate',
     flags: ['json', 'org'],
-    installId: 'install-1',
+    installationId: '0b1f7a52-6c3e-4a54-9d3a-2f4d9f0c1a11',
     cliVersion: '9.9.9',
     nodeVersion: '22.13.0',
     os: 'linux',
-    isCi: false,
+    arch: 'amd64',
+    kind: 'interactive',
+    channel: 'release',
     success: true,
     startedAt: 1_700_000_000_000,
     finishedAt: 1_700_000_000_400,
@@ -37,6 +43,7 @@ function event(overrides: Partial<TelemetryEvent> = {}): TelemetryEvent {
 }
 
 const ENDPOINT = 'https://telemetry.example.test/v1/logs';
+const RELEASE_ROOT = '/usr/lib/node_modules/@firestartr/fs-forge-cli';
 
 describe('flagNames', () => {
   it('keeps flag names only, never values or positionals', () => {
@@ -120,7 +127,7 @@ describe('buildPayload', () => {
     const serialized = JSON.stringify(buildPayload(event()));
     expect(serialized).not.toContain('acme');
     expect(serialized).not.toContain('org=');
-    expect(serialized).toContain('fs.install_id');
+    expect(serialized).toContain('fs.installation_id');
   });
 
   it('stamps the record with the finish time', () => {
@@ -134,6 +141,26 @@ describe('buildPayload', () => {
       (attribute) => attribute.key === 'fs.duration_ms',
     );
     expect(duration?.value).toEqual({ intValue: '400' });
+  });
+
+  it('reports kind, channel, result and platform', () => {
+    const values = Object.fromEntries(
+      record({ kind: 'ci', channel: 'dev', success: false }).attributes.map(
+        (attribute) => [attribute.key, attribute.value],
+      ),
+    );
+    expect(values['fs.kind']).toEqual({ stringValue: 'ci' });
+    expect(values['fs.channel']).toEqual({ stringValue: 'dev' });
+    expect(values['fs.result']).toEqual({ stringValue: 'failure' });
+    expect(values['os.type']).toEqual({ stringValue: 'linux' });
+    expect(values['host.arch']).toEqual({ stringValue: 'amd64' });
+  });
+
+  it('maps node platform and arch to OpenTelemetry names', () => {
+    expect(osType('win32')).toBe('windows');
+    expect(osType('darwin')).toBe('darwin');
+    expect(hostArch('x64')).toBe('amd64');
+    expect(hostArch('arm64')).toBe('arm64');
   });
 
   it('marks success as INFO', () => {
@@ -185,6 +212,10 @@ describe('track', () => {
     ];
     expect(url).toBe(ENDPOINT);
     expect(init.method).toBe('POST');
+    expect(init.headers).toEqual({
+      'content-type': 'application/json',
+      'x-fs-installation-id': event().installationId,
+    });
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 });
@@ -200,34 +231,59 @@ describe('state', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it('resolves the state file next to the context config', () => {
+  it('resolves the state file under the firestartr config dir', () => {
     expect(
       telemetryStatePath({
         XDG_CONFIG_HOME: '/tmp/xdg',
         HOME: '/home/me',
       } as NodeJS.ProcessEnv),
-    ).toBe('/tmp/xdg/fs-forge/telemetry.json');
-    expect(
-      telemetryStatePath({
-        FS_FORGE_CONFIG: '/tmp/custom/config.yaml',
-        HOME: '/home/me',
-      } as NodeJS.ProcessEnv),
-    ).toBe('/tmp/custom/telemetry.json');
+    ).toBe('/tmp/xdg/firestartr/telemetry.json');
+    expect(telemetryStatePath({ HOME: '/home/me' } as NodeJS.ProcessEnv)).toBe(
+      '/home/me/.config/firestartr/telemetry.json',
+    );
   });
 
-  it('creates the install id once and reuses it', () => {
+  it('creates the installation id once and reuses it', () => {
     const path = join(dir, 'telemetry.json');
     const state = {};
-    const first = ensureInstallId(state, path);
+    const first = ensureInstallationId(state, path, {});
     expect(first).toMatch(/^[0-9a-f-]{36}$/);
-    expect(ensureInstallId(loadTelemetryState(path), path)).toBe(first);
+    expect(ensureInstallationId(loadTelemetryState(path), path, {})).toBe(
+      first,
+    );
+  });
+
+  it('writes the state file readable only by its owner', async () => {
+    const path = join(dir, 'telemetry.json');
+    ensureInstallationId({}, path, {});
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it('pins the id from FS_FORGE_INSTALLATION_ID without storing it', () => {
+    const path = join(dir, 'telemetry.json');
+    const pinned = '11111111-2222-4333-8444-555555555555';
+    const env = { FS_FORGE_INSTALLATION_ID: pinned } as NodeJS.ProcessEnv;
+    expect(ensureInstallationId({}, path, env)).toBe(pinned);
+    expect(loadTelemetryState(path)).toEqual({});
+  });
+
+  it('ignores a pinned id that is not a UUID', () => {
+    const path = join(dir, 'telemetry.json');
+    const env = { FS_FORGE_INSTALLATION_ID: 'nope' } as NodeJS.ProcessEnv;
+    expect(ensureInstallationId({}, path, env)).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('discards a stored id that is not a UUID', async () => {
+    const path = join(dir, 'telemetry.json');
+    await writeFile(path, JSON.stringify({ installation_id: 'abc' }));
+    expect(loadTelemetryState(path).installation_id).toBeUndefined();
   });
 
   it('refuses to invent an id when it cannot persist it', async () => {
     const blocker = join(dir, 'blocker');
     await writeFile(blocker, 'not a directory');
     expect(
-      ensureInstallId({}, join(blocker, 'telemetry.json')),
+      ensureInstallationId({}, join(blocker, 'telemetry.json'), {}),
     ).toBeUndefined();
   });
 
@@ -296,6 +352,51 @@ describe('telemetryDecision', () => {
     ).toEqual({ enabled: false, reason: 'ci' });
   });
 
+  it('is off by default in dev builds and forced by FS_FORGE_TELEMETRY=1', () => {
+    expect(telemetryDecision(env({}), {}, ENDPOINT, 'dev')).toEqual({
+      enabled: false,
+      reason: 'dev-build',
+    });
+    expect(
+      telemetryDecision(env({ FS_FORGE_TELEMETRY: '1' }), {}, ENDPOINT, 'dev')
+        .enabled,
+    ).toBe(true);
+  });
+
+  it('tells release installs from dev trees', () => {
+    expect(
+      detectChannel('/usr/lib/node_modules/@firestartr/fs-forge-cli'),
+    ).toBe('release');
+    expect(
+      detectChannel('/home/me/repos/firestartr/packages/fs-forge-cli'),
+    ).toBe('dev');
+    expect(detectChannel(undefined)).toBe('dev');
+  });
+
+  it('supports a custom OTLP endpoint', () => {
+    expect(
+      customEndpoint(
+        env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.me:4318/' }),
+      ),
+    ).toBe('https://otel.me:4318/v1/logs');
+    expect(
+      customEndpoint(
+        env({
+          OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.me',
+          OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: 'https://logs.me/x',
+        }),
+      ),
+    ).toBe('https://logs.me/x');
+    expect(
+      telemetryEndpoint(
+        env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.me' }),
+      ),
+    ).toBe('https://otel.me/v1/logs');
+    expect(
+      customEndpoint(env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'otel' })),
+    ).toBeUndefined();
+  });
+
   it('reads the endpoint from the environment', () => {
     expect(
       telemetryEndpoint(env({ FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT })),
@@ -342,6 +443,7 @@ describe('runTelemetry', () => {
       startedAt: 1,
       finishedAt: 2,
       cliVersion: '9.9.9',
+      root: RELEASE_ROOT,
       env: { FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT } as NodeJS.ProcessEnv,
       statePath: join(dir, 'telemetry.json'),
       trackImpl,
@@ -351,6 +453,61 @@ describe('runTelemetry', () => {
     expect(sent[0].flags).toEqual(['json', 'org']);
     expect(JSON.stringify(sent[0])).not.toContain('acme');
     expect(endpoints).toEqual([ENDPOINT]);
+  });
+
+  it('sends nothing from a dev build unless forced', () => {
+    const trackImpl = jest.fn() as unknown as typeof track;
+    const base = {
+      commandId: 'validate',
+      argv: [],
+      success: true,
+      startedAt: 1,
+      finishedAt: 2,
+      cliVersion: '9.9.9',
+      root: '/home/me/repos/firestartr/packages/fs-forge-cli',
+      statePath: join(dir, 'telemetry.json'),
+      trackImpl,
+      stderr: { isTTY: false, write: () => undefined },
+    };
+    runTelemetry({
+      ...base,
+      env: { FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT } as NodeJS.ProcessEnv,
+    });
+    expect(trackImpl).not.toHaveBeenCalled();
+    runTelemetry({
+      ...base,
+      env: {
+        FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT,
+        FS_FORGE_TELEMETRY: '1',
+      } as NodeJS.ProcessEnv,
+    });
+    expect(trackImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports kind=ci and the pinned id when forced in CI', () => {
+    const sent: TelemetryEvent[] = [];
+    const pinned = '11111111-2222-4333-8444-555555555555';
+    runTelemetry({
+      commandId: 'validate',
+      argv: [],
+      success: true,
+      startedAt: 1,
+      finishedAt: 2,
+      cliVersion: '9.9.9',
+      root: RELEASE_ROOT,
+      env: {
+        CI: 'true',
+        FS_FORGE_TELEMETRY: '1',
+        FS_FORGE_INSTALLATION_ID: pinned,
+        FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT,
+      } as NodeJS.ProcessEnv,
+      statePath: join(dir, 'telemetry.json'),
+      trackImpl: (async (value: TelemetryEvent) => {
+        sent.push(value);
+      }) as typeof track,
+      stderr: { isTTY: false, write: () => undefined },
+    });
+    expect(sent[0]).toMatchObject({ kind: 'ci', installationId: pinned });
   });
 
   it('skips help, version and telemetry itself', () => {
@@ -370,6 +527,7 @@ describe('runTelemetry', () => {
       startedAt: 1,
       finishedAt: 2,
       cliVersion: '9.9.9',
+      root: RELEASE_ROOT,
       env: {
         CI: 'true',
         FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT,
@@ -390,6 +548,7 @@ describe('runTelemetry', () => {
       startedAt: 1,
       finishedAt: 2,
       cliVersion: '9.9.9',
+      root: RELEASE_ROOT,
       env: { FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT } as NodeJS.ProcessEnv,
       statePath: join(dir, 'telemetry.json'),
       trackImpl: (async () => undefined) as typeof track,

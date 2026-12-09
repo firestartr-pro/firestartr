@@ -1,21 +1,29 @@
 import { randomUUID } from 'crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { homedir } from 'os';
+import { dirname, join, sep } from 'path';
 
-import { contextConfigPath } from '../context/config.js';
-
-/** Persisted telemetry state, next to the context config file. */
+/** Persisted telemetry state. */
 export interface TelemetryState {
-  install_id?: string;
+  installation_id?: string;
   enabled?: boolean;
   notice_shown?: boolean;
 }
 
-/** `$XDG_CONFIG_HOME/fs-forge/telemetry.json` (or next to `$FS_FORGE_CONFIG`). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The edge (WAF) only accepts UUID-shaped installation ids. */
+export function isUuid(value: string | undefined): value is string {
+  return typeof value === 'string' && UUID.test(value);
+}
+
+/** `${XDG_CONFIG_HOME:-$HOME/.config}/firestartr/telemetry.json`. */
 export function telemetryStatePath(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  return join(dirname(contextConfigPath(env)), 'telemetry.json');
+  const configHome =
+    env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config');
+  return join(configHome, 'firestartr', 'telemetry.json');
 }
 
 /** Undefined when the file is missing or malformed: defaults apply. */
@@ -33,8 +41,9 @@ export function loadTelemetryState(
     if (typeof parsed !== 'object' || parsed === null) return {};
     const record = parsed as Record<string, unknown>;
     return {
-      install_id:
-        typeof record.install_id === 'string' ? record.install_id : undefined,
+      installation_id: isUuid(record.installation_id as string | undefined)
+        ? (record.installation_id as string)
+        : undefined,
       enabled: typeof record.enabled === 'boolean' ? record.enabled : undefined,
       notice_shown:
         typeof record.notice_shown === 'boolean'
@@ -54,7 +63,10 @@ export function saveTelemetryState(
   const temporary = `${path}.${process.pid}.tmp`;
   try {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
+    writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
     renameSync(temporary, path);
     return true;
   } catch {
@@ -63,20 +75,27 @@ export function saveTelemetryState(
 }
 
 /**
- * The install UUID, created on first use. Undefined when it cannot be
+ * The installation UUID. `FS_FORGE_INSTALLATION_ID` (a pipeline secret) pins a
+ * stable id so CI does not create one profile per runner; it is never stored.
+ * Otherwise it is created on first use. Undefined when it cannot be
  * persisted: an ID that changes on every run would corrupt the counts.
  */
-export function ensureInstallId(
+export function ensureInstallationId(
   state: TelemetryState,
   path: string = telemetryStatePath(),
+  env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  if (state.install_id) return state.install_id;
-  const installId = randomUUID();
-  if (!saveTelemetryState({ ...state, install_id: installId }, path)) {
+  const pinned = env.FS_FORGE_INSTALLATION_ID?.trim();
+  if (isUuid(pinned)) return pinned;
+  if (state.installation_id) return state.installation_id;
+  const installationId = randomUUID();
+  if (
+    !saveTelemetryState({ ...state, installation_id: installationId }, path)
+  ) {
     return undefined;
   }
-  state.install_id = installId;
-  return installId;
+  state.installation_id = installationId;
+  return installationId;
 }
 
 export const CI_VARIABLES = [
@@ -125,17 +144,27 @@ export type TelemetryReason =
   | 'env-enabled'
   | 'disabled'
   | 'ci'
+  | 'dev-build'
   | 'no-endpoint';
+
+/** `dev` for anything not installed from npm: sources, `npm link`, branches. */
+export type Channel = 'release' | 'dev';
+
+export function detectChannel(root: string | undefined): Channel {
+  return root && root.split(sep).includes('node_modules') ? 'release' : 'dev';
+}
 
 /**
  * Precedence: `DO_NOT_TRACK` > `FS_FORGE_TELEMETRY` > stored preference >
- * CI default (off) > enabled. A missing endpoint disables telemetry: the
- * compiled default is empty until the endpoint exists.
+ * CI default (off) > dev builds (off) > enabled. `FS_FORGE_TELEMETRY=1`
+ * forces sending from CI and dev builds. A missing endpoint disables
+ * telemetry: the compiled default is empty until the endpoint exists.
  */
 export function telemetryDecision(
   env: NodeJS.ProcessEnv = process.env,
   state: TelemetryState = {},
   endpoint: string | undefined = telemetryEndpoint(env),
+  channel: Channel = 'release',
 ): { enabled: boolean; reason: TelemetryReason } {
   if (truthy(env.DO_NOT_TRACK))
     return { enabled: false, reason: 'do-not-track' };
@@ -148,6 +177,7 @@ export function telemetryDecision(
   }
   if (state.enabled === false) return { enabled: false, reason: 'disabled' };
   if (isCi(env)) return { enabled: false, reason: 'ci' };
+  if (channel === 'dev') return { enabled: false, reason: 'dev-build' };
   if (!endpoint) return { enabled: false, reason: 'no-endpoint' };
   return { enabled: true, reason: 'enabled' };
 }
@@ -158,10 +188,29 @@ export function telemetryDecision(
  */
 export const DEFAULT_TELEMETRY_ENDPOINT = '';
 
+/**
+ * Where events go. `FS_FORGE_TELEMETRY_ENDPOINT` overrides everything (tests,
+ * pre). A user-provided OTLP endpoint (`custom` mode) replaces the compiled
+ * one: nothing is sent to Firestartr then.
+ */
 export function telemetryEndpoint(
   env: NodeJS.ProcessEnv = process.env,
 ): string | undefined {
-  const value = env.FS_FORGE_TELEMETRY_ENDPOINT?.trim();
-  if (value) return value.startsWith('http') ? value : undefined;
-  return DEFAULT_TELEMETRY_ENDPOINT || undefined;
+  const override = env.FS_FORGE_TELEMETRY_ENDPOINT?.trim();
+  if (override) return override.startsWith('http') ? override : undefined;
+  return customEndpoint(env) ?? (DEFAULT_TELEMETRY_ENDPOINT || undefined);
+}
+
+/**
+ * `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` is used as is; the generic
+ * `OTEL_EXPORTER_OTLP_ENDPOINT` is a base URL and gets `/v1/logs`.
+ */
+export function customEndpoint(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const logs = env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT?.trim();
+  if (logs?.startsWith('http')) return logs;
+  const base = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
+  if (base?.startsWith('http')) return `${base.replace(/\/+$/, '')}/v1/logs`;
+  return undefined;
 }

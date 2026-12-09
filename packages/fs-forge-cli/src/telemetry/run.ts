@@ -1,5 +1,6 @@
 import {
-  ensureInstallId,
+  detectChannel,
+  ensureInstallationId,
   isCi,
   loadTelemetryState,
   saveTelemetryState,
@@ -7,7 +8,7 @@ import {
   telemetryEndpoint,
   telemetryStatePath,
 } from './state.js';
-import { track, flagNames } from './track.js';
+import { track, flagNames, hostArch, osType } from './track.js';
 
 /** Commands that are never reported: help, version and telemetry itself. */
 export const EXCLUDED_COMMANDS = new Set(['help', 'version', 'telemetry']);
@@ -18,8 +19,9 @@ export function shouldTrack(commandId: string | undefined): boolean {
 
 export const NOTICE = [
   'fs-forge sends anonymous usage data: command name, flag names, CLI/Node version,',
-  'OS, whether it ran in CI and whether it succeeded. Never flag values,',
-  'organizations, repositories, claims, paths or tokens.',
+  'OS, architecture, whether it ran in CI, the result and the duration, tied to a random',
+  'installation id. Never flag values, organizations, repositories, claims, paths or tokens.',
+  'Details: TELEMETRY.md in the package.',
   'Disable: fs-forge telemetry disable | FS_FORGE_TELEMETRY=0 | DO_NOT_TRACK=1',
 ].join('\n');
 
@@ -30,6 +32,8 @@ export interface RunTelemetryOptions {
   startedAt: number;
   finishedAt: number;
   cliVersion: string;
+  /** The CLI package root; decides the `release` or `dev` channel. */
+  root?: string;
   knownFlags?: ReadonlySet<string>;
   env?: NodeJS.ProcessEnv;
   statePath?: string;
@@ -52,11 +56,12 @@ export function runTelemetry(
   const statePath = options.statePath ?? telemetryStatePath(env);
   const state = loadTelemetryState(statePath);
   const endpoint = telemetryEndpoint(env);
-  const decision = telemetryDecision(env, state, endpoint);
+  const channel = detectChannel(options.root);
+  const decision = telemetryDecision(env, state, endpoint, channel);
   if (!decision.enabled) return undefined;
 
-  const installId = ensureInstallId(state, statePath);
-  if (!installId) return undefined;
+  const installationId = ensureInstallationId(state, statePath, env);
+  if (!installationId) return undefined;
 
   const stderr = options.stderr ?? process.stderr;
   if (!state.notice_shown && !isCi(env) && stderr.isTTY) {
@@ -73,11 +78,13 @@ export function runTelemetry(
     {
       command: commandId,
       flags: flagNames(options.argv, options.knownFlags),
-      installId,
+      installationId,
       cliVersion: options.cliVersion,
       nodeVersion: process.versions.node,
-      os: process.platform,
-      isCi: isCi(env),
+      os: osType(),
+      arch: hostArch(),
+      kind: isCi(env) ? 'ci' : 'interactive',
+      channel,
       success: options.success,
       startedAt: options.startedAt,
       finishedAt: options.finishedAt,
