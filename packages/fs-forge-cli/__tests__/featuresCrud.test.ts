@@ -70,6 +70,13 @@ const COMPONENT_WITH_REF_PIN = join(
   'valid',
   'component-feature-ref-pinned.yaml',
 );
+const COMPONENT_WITH_ARRAY_ARGS = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-array-args.yaml',
+);
 
 beforeAll(() => {
   process.env.FS_FORGE_FEATURE_CACHE_DIR = join(
@@ -339,6 +346,69 @@ describe('Feature CRUD', () => {
         args: {pinned_only: true},
       },
     ]);
+  });
+
+  it('reads a multiple args flag greedily, the way oclif does', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_ARRAY_ARGS,
+      '--name',
+      'feature_a',
+      '--args.tags',
+      'alpha',
+      'beta',
+      ...FEATURE_SCHEMA_FLAGS,
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {name: 'feature_a', version: '1.1.0', args: {tags: ['alpha', 'beta']}},
+    ]);
+  });
+
+  it('reads an explicit --file target whatever the args flag type is', async () => {
+    // `setting` is a boolean in the index's 2.0.0 schema and a string in 1.8.1:
+    // the pre-parse counts `hello` as the COMPONENT before the pin is known.
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--args.setting',
+      'hello',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '1.8.1',
+        args: {pinned_only: true, setting: 'hello'},
+      },
+    ]);
+  });
+
+  it('refuses to edit the claim preloaded for another target', async () => {
+    // `pinned_only` is a boolean in the pinned 1.8.1 schema, so oclif reads
+    // `value` as the COMPONENT; the pre-parse only knows 2.0.0, where the flag
+    // is undeclared, and reads `value` as its value.
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--args.pinned_only',
+      'value',
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(stdout).toBe('');
+    expect(error?.message).toContain('--version');
   });
 
   it('reads a COMPONENT positional that starts with a short flag letter', async () => {
