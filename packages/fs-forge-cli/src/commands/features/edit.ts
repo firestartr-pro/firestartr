@@ -27,6 +27,7 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
   }
 
   private target?: ComponentTarget;
+  private preloadedTarget?: FeatureTargetArgv;
 
   static args = COMPONENT_ARG;
   static description =
@@ -46,6 +47,11 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
   async run(): Promise<void> {
     const { args, flags } = await this.parse(FeaturesEdit);
     if (!this.featureSchema) this.error('Unable to resolve Feature schema');
+    this.assertParsedTarget({
+      component: args.component,
+      file: flags.file,
+      org: flags.org,
+    });
     const feature = buildFeatureReference(flags as Record<string, unknown>, [
       ...FEATURE_REFERENCE_SPECS,
       ...this.featureSpecs,
@@ -78,14 +84,45 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
     feature: string,
     target: FeatureTargetArgv,
   ): Promise<string | undefined> {
-    this.target = await loadComponentTarget({
+    this.preloadedTarget = {
       ...target,
       // `--org` defaults to the same resolution (see `ORG_FLAG`), which the
       // pre-parse cannot see; an explicit `--org` still wins.
       org: target.org ?? orgFromContext(),
-    });
+    };
+    this.target = await loadComponentTarget(this.preloadedTarget);
     return getFeatureReferences(this.target.claim).find(
       (reference) => reference.name === feature,
     )?.version;
   }
+
+  /**
+   * An edit without `--version` reads its `args.*` flags from the claim the
+   * argv named before oclif could parse it. An arg flag only that claim's pin
+   * declares changes what the argv means, so the final parse can name another
+   * target, whose schema was never resolved: refuse to edit that claim.
+   */
+  private assertParsedTarget(parsed: FeatureTargetArgv): void {
+    const preloaded = this.preloadedTarget;
+    if (
+      !preloaded ||
+      (preloaded.component === parsed.component &&
+        preloaded.file === parsed.file &&
+        preloaded.org === parsed.org)
+    ) {
+      return;
+    }
+    this.error(
+      `The args flags of the pinned Feature version change the edit target: ${describeTarget(preloaded)} before, ${describeTarget(parsed)} once parsed. Pass --version <version> to choose the args flags.`,
+    );
+  }
+}
+
+/** How a target reading reads in an error message. */
+function describeTarget(target: FeatureTargetArgv): string {
+  const named = [
+    target.component ? `COMPONENT ${target.component}` : undefined,
+    target.file ? `--file ${target.file}` : undefined,
+  ].filter((part): part is string => part !== undefined);
+  return named.length > 0 ? named.join(' and ') : 'no target';
 }
