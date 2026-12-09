@@ -37,6 +37,17 @@ interface FlagToken {
   inline?: string;
 }
 
+/** How a Feature command's argv is read, and what it must assume per token. */
+interface FeatureTargetOptions {
+  argSpecs: FlagSpec[];
+  flags: FlagInput;
+  /**
+   * Whether an `args.*` flag that neither `argSpecs` nor `flags` declares takes
+   * the next token as its value.
+   */
+  unknownArgsTakesValue: boolean;
+}
+
 function rawFlag(argv: string[], name: string): string | undefined {
   const prefix = `--${name}=`;
   const inline = argv.find((value) => value.startsWith(prefix));
@@ -46,18 +57,24 @@ function rawFlag(argv: string[], name: string): string | undefined {
   return value?.startsWith('-') ? undefined : value;
 }
 
+/**
+ * Whether a token starts a flag: `@oclif/core` treats `-`, a negative number
+ * and every token without a leading `-` as an argument instead.
+ */
+function isFlagToken(token: string): boolean {
+  return token.startsWith('-') && token !== '-' && !/^-\d/.test(token);
+}
+
 /** Whether a flag takes the next argv token as its value. */
-function takesValue(
-  flag: string,
-  argSpecs: FlagSpec[],
-  flags: FlagInput,
-): boolean {
+function takesValue(flag: string, options: FeatureTargetOptions): boolean {
   // `--no-wait`, `--no-wait-for-checks` and `--no-args.<x>` are negations.
   if (flag.startsWith('--no-')) return false;
   const name = flag.replace(/^--?/, '');
-  const spec = argSpecs.find((candidate) => candidate.path === name);
+  const spec = options.argSpecs.find((candidate) => candidate.path === name);
   if (spec) return spec.type !== 'boolean';
-  return flags[name]?.type !== 'boolean';
+  const declared = options.flags[name];
+  if (declared) return declared.type !== 'boolean';
+  return options.unknownArgsTakesValue;
 }
 
 /**
@@ -67,8 +84,10 @@ function takesValue(
  */
 function flagToken(
   token: string,
-  options: { argSpecs: FlagSpec[]; flags: FlagInput },
+  options: FeatureTargetOptions,
 ): FlagToken | undefined {
+  // A positional token starts no flag, whatever its second char looks like.
+  if (!isFlagToken(token)) return undefined;
   if (token.startsWith('--')) {
     const [name, ...inline] = token.slice(2).split('=');
     if (!name) return undefined;
@@ -83,7 +102,7 @@ function flagToken(
   // `-f=v` and `-fv` both carry the value in the token; a boolean short flag
   // takes none, and oclif re-parses what follows it as flags of its own.
   const inline = token.slice(token[2] === '=' ? 3 : 2);
-  if (!inline || !takesValue(`--${name}`, options.argSpecs, options.flags)) {
+  if (!inline || !takesValue(`--${name}`, options)) {
     return { name };
   }
   return { name, inline };
@@ -96,7 +115,7 @@ function flagToken(
  */
 function findFeatureTarget(
   argv: string[],
-  options: { argSpecs: FlagSpec[]; flags: FlagInput },
+  options: FeatureTargetOptions,
 ): FeatureTargetArgv {
   const target: FeatureTargetArgv = {};
   let parsingFlags = true;
@@ -113,15 +132,44 @@ function findFeatureTarget(
       continue;
     }
     const name = `--${flag.name}`;
-    const value =
-      flag.inline ??
-      (takesValue(name, options.argSpecs, options.flags)
-        ? argv[++index]
-        : undefined);
+    const next = argv[index + 1];
+    // oclif never reads a flag-shaped token as a flag's value.
+    const takesNext =
+      flag.inline === undefined &&
+      next !== undefined &&
+      !isFlagToken(next) &&
+      takesValue(name, options);
+    const value = flag.inline ?? (takesNext ? argv[++index] : undefined);
     if (flag.name === 'file') target.file = value;
     if (flag.name === 'org') target.org = value;
   }
   return target;
+}
+
+/**
+ * The target a Feature command names in an argv whose `args.*` flags oclif
+ * cannot parse yet. The only schema known before the pin is the current one, so
+ * it cannot say what an `args.*` flag that only the pin declares expects: a
+ * reading that gives such a flag a value can swallow the target itself (edit
+ * without `--version` reads an older schema), while one that gives it none can
+ * read the flag's value as the target. A real run names exactly one target, so
+ * the value-taking reading decides unless it names none.
+ */
+function featureTarget(
+  argv: string[],
+  options: Omit<FeatureTargetOptions, 'unknownArgsTakesValue'>,
+): FeatureTargetArgv {
+  const withValues = findFeatureTarget(argv, {
+    ...options,
+    unknownArgsTakesValue: true,
+  });
+  if (withValues.component !== undefined || withValues.file !== undefined) {
+    return withValues;
+  }
+  return findFeatureTarget(argv, {
+    ...options,
+    unknownArgsTakesValue: false,
+  });
 }
 
 /** The `args.*` flag specs a Feature schema derives, plus the raw JSON one. */
@@ -186,7 +234,7 @@ export async function resolveFeatureArgs(
     const argSpecs = featureArgSpecs(current);
     version = await options.pinnedVersion(
       name,
-      findFeatureTarget(argv, { argSpecs, flags: options.flags ?? {} }),
+      featureTarget(argv, { argSpecs, flags: options.flags ?? {} }),
     );
     if (version === undefined) return { schema: current, specs: argSpecs };
   }
