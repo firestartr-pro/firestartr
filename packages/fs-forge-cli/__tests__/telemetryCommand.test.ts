@@ -7,7 +7,7 @@ import { CI_VARIABLES, loadTelemetryState } from '../src/telemetry/state';
 
 import { runCommand } from './fixtures/waitForChecks';
 
-const ENDPOINT = 'https://telemetry.example.test/v1/traces';
+const ENDPOINT = 'https://telemetry.example.test/v1/logs';
 
 let dir: string;
 let previousConfig: string | undefined;

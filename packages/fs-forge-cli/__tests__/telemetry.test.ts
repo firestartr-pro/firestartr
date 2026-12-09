@@ -36,7 +36,7 @@ function event(overrides: Partial<TelemetryEvent> = {}): TelemetryEvent {
   };
 }
 
-const ENDPOINT = 'https://telemetry.example.test/v1/traces';
+const ENDPOINT = 'https://telemetry.example.test/v1/logs';
 
 describe('flagNames', () => {
   it('keeps flag names only, never values or positionals', () => {
@@ -77,21 +77,43 @@ describe('flagNames', () => {
 });
 
 describe('buildPayload', () => {
-  it('sends exactly the allowed attributes', () => {
-    const payload = buildPayload(event()) as {
-      resourceSpans: {
-        resource: { attributes: { key: string }[] };
-        scopeSpans: { spans: { attributes: { key: string }[] }[] }[];
+  interface LogPayload {
+    resourceLogs: {
+      resource: { attributes: { key: string }[] };
+      scopeLogs: {
+        logRecords: {
+          timeUnixNano: string;
+          observedTimeUnixNano: string;
+          severityNumber: number;
+          severityText: string;
+          body: { stringValue: string };
+          attributes: { key: string; value: Record<string, unknown> }[];
+        }[];
       }[];
-    };
-    const resource = payload.resourceSpans[0].resource.attributes.map(
+    }[];
+  }
+
+  function record(overrides: Partial<TelemetryEvent> = {}) {
+    const payload = buildPayload(event(overrides)) as unknown as LogPayload;
+    return payload.resourceLogs[0].scopeLogs[0].logRecords[0];
+  }
+
+  it('sends exactly the allowed attributes', () => {
+    const payload = buildPayload(event()) as unknown as LogPayload;
+    const resource = payload.resourceLogs[0].resource.attributes.map(
       (attribute) => attribute.key,
     );
-    const span = payload.resourceSpans[0].scopeSpans[0].spans[0].attributes.map(
-      (attribute) => attribute.key,
-    );
+    const keys = record().attributes.map((attribute) => attribute.key);
     expect(resource).toEqual(['service.name', 'service.version']);
-    expect(span).toEqual([...ALLOWED_ATTRIBUTES]);
+    expect(keys).toEqual([...ALLOWED_ATTRIBUTES]);
+  });
+
+  it('sends one log record with an empty body', () => {
+    const payload = buildPayload(event()) as unknown as LogPayload;
+    expect(payload.resourceLogs).toHaveLength(1);
+    expect(payload.resourceLogs[0].scopeLogs).toHaveLength(1);
+    expect(payload.resourceLogs[0].scopeLogs[0].logRecords).toHaveLength(1);
+    expect(record().body).toEqual({ stringValue: '' });
   });
 
   it('carries no flag values or identifiers', () => {
@@ -101,11 +123,28 @@ describe('buildPayload', () => {
     expect(serialized).toContain('fs.install_id');
   });
 
-  it('marks failures in the span status', () => {
-    const payload = buildPayload(event({ success: false })) as {
-      resourceSpans: { scopeSpans: { spans: { status: { code: number } }[] }[] }[];
-    };
-    expect(payload.resourceSpans[0].scopeSpans[0].spans[0].status.code).toBe(2);
+  it('stamps the record with the finish time', () => {
+    const logRecord = record();
+    expect(logRecord.timeUnixNano).toBe('1700000000400000000');
+    expect(logRecord.observedTimeUnixNano).toBe('1700000000400000000');
+  });
+
+  it('reports the duration in fs.duration_ms', () => {
+    const duration = record().attributes.find(
+      (attribute) => attribute.key === 'fs.duration_ms',
+    );
+    expect(duration?.value).toEqual({ intValue: '400' });
+  });
+
+  it('marks success as INFO', () => {
+    expect(record()).toMatchObject({ severityNumber: 9, severityText: 'INFO' });
+  });
+
+  it('marks failures as ERROR', () => {
+    expect(record({ success: false })).toMatchObject({
+      severityNumber: 17,
+      severityText: 'ERROR',
+    });
   });
 });
 
@@ -187,14 +226,16 @@ describe('state', () => {
   it('refuses to invent an id when it cannot persist it', async () => {
     const blocker = join(dir, 'blocker');
     await writeFile(blocker, 'not a directory');
-    expect(ensureInstallId({}, join(blocker, 'telemetry.json'))).toBeUndefined();
+    expect(
+      ensureInstallId({}, join(blocker, 'telemetry.json')),
+    ).toBeUndefined();
   });
 
   it('round-trips the stored flags', () => {
     const path = join(dir, 'telemetry.json');
-    expect(saveTelemetryState({ enabled: false, notice_shown: true }, path)).toBe(
-      true,
-    );
+    expect(
+      saveTelemetryState({ enabled: false, notice_shown: true }, path),
+    ).toBe(true);
     expect(loadTelemetryState(path)).toEqual({
       enabled: false,
       notice_shown: true,
@@ -214,7 +255,9 @@ describe('telemetryDecision', () => {
   });
 
   it('is disabled without an endpoint', () => {
-    expect(telemetryDecision(env({}), {}, undefined).reason).toBe('no-endpoint');
+    expect(telemetryDecision(env({}), {}, undefined).reason).toBe(
+      'no-endpoint',
+    );
   });
 
   it('honours DO_NOT_TRACK above everything', () => {
@@ -241,21 +284,22 @@ describe('telemetryDecision', () => {
   });
 
   it('honours the stored preference', () => {
-    expect(
-      telemetryDecision(env({}), { enabled: false }, ENDPOINT),
-    ).toEqual({ enabled: false, reason: 'disabled' });
+    expect(telemetryDecision(env({}), { enabled: false }, ENDPOINT)).toEqual({
+      enabled: false,
+      reason: 'disabled',
+    });
   });
 
   it('is off by default in CI', () => {
-    expect(telemetryDecision(env({ GITHUB_ACTIONS: 'true' }), {}, ENDPOINT)).toEqual(
-      { enabled: false, reason: 'ci' },
-    );
+    expect(
+      telemetryDecision(env({ GITHUB_ACTIONS: 'true' }), {}, ENDPOINT),
+    ).toEqual({ enabled: false, reason: 'ci' });
   });
 
   it('reads the endpoint from the environment', () => {
-    expect(telemetryEndpoint(env({ FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT }))).toBe(
-      ENDPOINT,
-    );
+    expect(
+      telemetryEndpoint(env({ FS_FORGE_TELEMETRY_ENDPOINT: ENDPOINT })),
+    ).toBe(ENDPOINT);
     expect(
       telemetryEndpoint(env({ FS_FORGE_TELEMETRY_ENDPOINT: 'not-a-url' })),
     ).toBeUndefined();

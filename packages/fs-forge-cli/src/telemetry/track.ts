@@ -1,5 +1,3 @@
-import { randomBytes } from 'crypto';
-
 import { telemetryEndpoint } from './state.js';
 
 /** Attributes the collector keeps. Anything else is dropped in transit too. */
@@ -12,6 +10,7 @@ export const ALLOWED_ATTRIBUTES = [
   'fs.os',
   'fs.is_ci',
   'fs.success',
+  'fs.duration_ms',
 ] as const;
 
 export interface TelemetryEvent {
@@ -71,10 +70,15 @@ function stringAttribute(key: string, value: string) {
   return { key, value: { stringValue: value } };
 }
 
-/** OTLP/HTTP JSON payload for one CLI run. */
+function nanos(milliseconds: number): string {
+  return `${BigInt(milliseconds) * 1_000_000n}`;
+}
+
+/** OTLP/HTTP JSON payload for one CLI run: a single log record. */
 export function buildPayload(event: TelemetryEvent): Record<string, unknown> {
+  const finished = nanos(event.finishedAt);
   return {
-    resourceSpans: [
+    resourceLogs: [
       {
         resource: {
           attributes: [
@@ -82,18 +86,17 @@ export function buildPayload(event: TelemetryEvent): Record<string, unknown> {
             stringAttribute('service.version', event.cliVersion),
           ],
         },
-        scopeSpans: [
+        scopeLogs: [
           {
             scope: { name: 'fs-forge-telemetry', version: '1' },
-            spans: [
+            logRecords: [
               {
-                traceId: randomBytes(16).toString('hex'),
-                spanId: randomBytes(8).toString('hex'),
-                name: `fs-forge ${event.command}`,
-                kind: 1,
-                startTimeUnixNano: `${BigInt(event.startedAt) * 1_000_000n}`,
-                endTimeUnixNano: `${BigInt(event.finishedAt) * 1_000_000n}`,
-                status: { code: event.success ? 1 : 2 },
+                timeUnixNano: finished,
+                observedTimeUnixNano: finished,
+                severityNumber: event.success ? 9 : 17,
+                severityText: event.success ? 'INFO' : 'ERROR',
+                // Empty on purpose: the body is free text and carries no data.
+                body: { stringValue: '' },
                 attributes: [
                   stringAttribute('fs.install_id', event.installId),
                   stringAttribute('fs.command', event.command),
@@ -112,6 +115,15 @@ export function buildPayload(event: TelemetryEvent): Record<string, unknown> {
                   stringAttribute('fs.os', event.os),
                   { key: 'fs.is_ci', value: { boolValue: event.isCi } },
                   { key: 'fs.success', value: { boolValue: event.success } },
+                  {
+                    key: 'fs.duration_ms',
+                    value: {
+                      intValue: `${Math.max(
+                        0,
+                        Math.round(event.finishedAt - event.startedAt),
+                      )}`,
+                    },
+                  },
                 ],
               },
             ],

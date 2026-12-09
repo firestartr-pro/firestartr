@@ -20,10 +20,10 @@ scope here.
 
 ## Decision
 
-### One span per command run
+### One log record per command run
 
-Every tracked command sends one OTLP/HTTP JSON span. The span carries exactly
-these attributes:
+Every tracked command sends one OTLP/HTTP JSON log record to `/v1/logs`. The
+record carries exactly these attributes:
 
 | Attribute | Example | Note |
 |---|---|---|
@@ -35,10 +35,20 @@ these attributes:
 | `fs.os` | `linux` | `process.platform` |
 | `fs.is_ci` | `false` | |
 | `fs.success` | `true` | |
+| `fs.duration_ms` | `412` | Finish minus start, in milliseconds |
 
-The span name is `fs-forge <command>`; duration comes from the span's start and
-end timestamps; `status.code` is `1` on success and `2` on failure.
-`service.name` is `fs-forge-cli` and `service.version` is the CLI version.
+The record's `timeUnixNano` and `observedTimeUnixNano` are the finish time.
+`severityNumber` is `9` (`INFO`) on success and `17` (`ERROR`) on failure. The
+`body` is always the empty string: it is free text, so it never carries data
+and the collector forces it empty. `service.name` is `fs-forge-cli` and
+`service.version` is the CLI version.
+
+Logs were chosen over spans because the events are counted, not traced. Datadog
+APM does not retain every span, so counting distinct installations would need a
+100% retention filter billed per indexed span, and APM can bill per host. A log
+record fits "one event per run" and distinct counts over `fs.install_id` are
+cheap. The runs have no parent/child relation, so nothing is lost besides the
+native start and end timestamps, replaced by `fs.duration_ms`.
 
 The CLI never sends flag values, organization or repository names, claim data,
 paths, hostnames, usernames, emails, tokens or the client IP. The collector
@@ -48,11 +58,11 @@ enforces the same allowlist on its side.
 
 `postrun` is skipped when a command throws, so with `postrun` `success` would
 always be `true`. `finally` runs on both paths and receives the error. `prerun`
-records the start time; `finally` computes the duration and sends.
+records the start time; `finally` computes `fs.duration_ms` and sends.
 
 A command that fails — including one that succeeds through `this.exit(0)` —
 makes oclif call `process.exit()`. On those paths the hook awaits the send
-(300 ms timeout) so the span is not killed in flight. When a command returns
+(300 ms timeout) so the log record is not killed in flight. When a command returns
 normally the hook does not await: the process exits once the event loop drains
 and the CLI pays no extra latency.
 
@@ -96,13 +106,20 @@ reported without a second hook.
 ### An OpenTelemetry SDK
 
 Rejected: a short-lived CLI should not pay SDK startup and dependencies for one
-span. The payload is built by hand and sent with `fetch`.
+event. The payload is built by hand and sent with `fetch`.
 
 ### A per-run UUID
 
 Rejected: installations are counted by distinct `fs.install_id`. A fresh value
 per run would count runs, not installations, exactly where volume is highest
 (CI, containers).
+
+### Spans/traces
+
+Rejected: each run was sent as one span to `/v1/traces`. Datadog APM does not
+retain all spans, so a reliable count of distinct installations would need a
+100% retention filter billed per indexed span, and APM can bill per host. Spans
+add nothing here: there is no parent/child relation between runs.
 
 ### Tracking the environment in the CLI
 

@@ -11,15 +11,17 @@ import prerunHook from '../src/hooks/prerun';
 import type { Command, Config } from '@oclif/core';
 
 const ROOT = join(__dirname, '..');
-const ENDPOINT = 'https://telemetry.example.test/v1/traces';
+const ENDPOINT = 'https://telemetry.example.test/v1/logs';
 
-interface Span {
-  status: { code: number };
+interface LogRecord {
+  severityNumber: number;
+  body: { stringValue: string };
   attributes: {
     key: string;
     value: {
       stringValue?: string;
       boolValue?: boolean;
+      intValue?: string;
       arrayValue?: { values: { stringValue: string }[] };
     };
   }[];
@@ -27,27 +29,28 @@ interface Span {
 
 interface Sent {
   url: string;
-  span: Span;
+  span: LogRecord;
 }
 
 type FieldValue = string | boolean | string[] | undefined;
 
-function spanFrom(body: string): Span {
+function spanFrom(body: string): LogRecord {
   const payload = JSON.parse(body) as {
-    resourceSpans: { scopeSpans: { spans: Span[] }[] }[];
+    resourceLogs: { scopeLogs: { logRecords: LogRecord[] }[] }[];
   };
-  return payload.resourceSpans[0].scopeSpans[0].spans[0];
+  return payload.resourceLogs[0].scopeLogs[0].logRecords[0];
 }
 
-function attributes(span: Span): Record<string, FieldValue> {
+function attributes(span: LogRecord): Record<string, FieldValue> {
   return Object.fromEntries(
     span.attributes.map((attribute) => {
-      const { stringValue, boolValue, arrayValue } = attribute.value;
+      const { stringValue, boolValue, arrayValue, intValue } = attribute.value;
       return [
         attribute.key,
         arrayValue?.values.map((value) => value.stringValue) ??
           stringValue ??
-          boolValue,
+          boolValue ??
+          intValue,
       ];
     }),
   );
@@ -133,7 +136,7 @@ describe('telemetry hooks', () => {
     }
   });
 
-  it('sends one span from the finally hook', async () => {
+  it('sends one log record from the finally hook', async () => {
     const sent = captureFetch();
     await runFinally({
       id: 'schema:list',
@@ -148,6 +151,8 @@ describe('telemetry hooks', () => {
     expect(fields['fs.command']).toBe('schema:list');
     expect(fields['fs.flags']).toEqual(['o', 'org']);
     expect(fields['fs.success']).toBe(true);
+    expect(typeof fields['fs.duration_ms']).toBe('string');
+    expect(sent[0].span.body.stringValue).toBe('');
     expect(JSON.stringify(sent[0].span)).not.toContain('acme');
     expect(JSON.stringify(sent[0].span)).not.toContain('secret');
   });
@@ -164,7 +169,7 @@ describe('telemetry hooks', () => {
     expect(JSON.stringify(sent[0].span)).not.toContain('secret');
   });
 
-  it('reports a failed command as an error span', async () => {
+  it('reports a failed command as an error log record', async () => {
     const sent = captureFetch();
     await runFinally({
       id: 'validate',
@@ -174,7 +179,7 @@ describe('telemetry hooks', () => {
     });
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].span.status.code).toBe(2);
+    expect(sent[0].span.severityNumber).toBe(17);
     expect(attributes(sent[0].span)['fs.success']).toBe(false);
   });
 
@@ -188,7 +193,7 @@ describe('telemetry hooks', () => {
     });
 
     expect(sent).toHaveLength(1);
-    expect(sent[0].span.status.code).toBe(1);
+    expect(sent[0].span.severityNumber).toBe(9);
     expect(attributes(sent[0].span)['fs.success']).toBe(true);
   });
 
