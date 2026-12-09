@@ -203,6 +203,52 @@ describe('Feature CRUD', () => {
     ]);
   });
 
+  it('reads the file of an attached short flag value', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      `-f${COMPONENT_WITH_PINNED_CURRENT}`,
+      '--name',
+      'release_please',
+      '--args.current_only',
+      'ok',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '2.0.0',
+        args: {current_only: 'ok'},
+      },
+    ]);
+  });
+
+  it('reads the target after the -- end-of-options separator', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_CURRENT,
+      '--name',
+      'release_please',
+      '--args.current_only',
+      'ok',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+      '--',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '2.0.0',
+        args: {current_only: 'ok'},
+      },
+    ]);
+  });
+
   it('reads the COMPONENT positional after a --no-args flag', async () => {
     const env = process.env;
     const {FSCRT_ORG: org, FS_FORGE_CONFIG: config} = env;
