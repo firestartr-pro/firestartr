@@ -78,6 +78,18 @@ function takesValue(flag: string, options: FeatureTargetOptions): boolean {
 }
 
 /**
+ * Whether a value-taking flag takes every later token as one more value:
+ * `@oclif/core` reads a flag declared `multiple` greedily.
+ */
+function takesManyValues(flag: string, options: FeatureTargetOptions): boolean {
+  const name = flag.replace(/^--?/, '');
+  const spec = options.argSpecs.find((candidate) => candidate.path === name);
+  if (spec) return spec.multiple;
+  const declared = options.flags[name];
+  return declared?.type === 'option' && Boolean(declared.multiple);
+}
+
+/**
  * The flag a token starts, read the way `@oclif/core`'s parser reads it: a long
  * `--name[=value]`, or a short `-c` that carries its value in the same token
  * once one follows the char.
@@ -119,26 +131,33 @@ function findFeatureTarget(
 ): FeatureTargetArgv {
   const target: FeatureTargetArgv = {};
   let parsingFlags = true;
+  // `@oclif/core` gives the last value-taking flag every later token as a
+  // value once that flag is declared `multiple`; `--` ends both.
+  let greedy = false;
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index];
     // `--` ends the flags: every later token is positional.
     if (parsingFlags && token === '--') {
       parsingFlags = false;
+      greedy = false;
       continue;
     }
     const flag = parsingFlags ? flagToken(token, options) : undefined;
     if (!flag) {
+      if (greedy) continue;
       target.component ??= token;
       continue;
     }
     const name = `--${flag.name}`;
     const next = argv[index + 1];
+    const takes = takesValue(name, options);
+    if (takes) greedy = takesManyValues(name, options);
     // oclif never reads a flag-shaped token as a flag's value.
     const takesNext =
       flag.inline === undefined &&
       next !== undefined &&
       !isFlagToken(next) &&
-      takesValue(name, options);
+      takes;
     const value = flag.inline ?? (takesNext ? argv[++index] : undefined);
     if (flag.name === 'file') target.file = value;
     if (flag.name === 'org') target.org = value;
@@ -152,8 +171,12 @@ function findFeatureTarget(
  * it cannot say what an `args.*` flag that only the pin declares expects: a
  * reading that gives such a flag a value can swallow the target itself (edit
  * without `--version` reads an older schema), while one that gives it none can
- * read the flag's value as the target. A real run names exactly one target, so
- * the value-taking reading decides unless it names none.
+ * read the flag's value as the target.
+ *
+ * `--file` is explicit and both readings read it the same, so it names the
+ * target on its own: a COMPONENT one reading invents is either an args value or
+ * an arity the current schema cannot settle. `FeaturesEdit` reconciles this
+ * reading with the final parse instead of trusting it.
  */
 function featureTarget(
   argv: string[],
@@ -163,9 +186,14 @@ function featureTarget(
     ...options,
     unknownArgsTakesValue: true,
   });
-  if (withValues.component !== undefined || withValues.file !== undefined) {
+  if (withValues.file !== undefined) {
+    return { file: withValues.file, org: withValues.org };
+  }
+  if (withValues.component !== undefined) {
     return withValues;
   }
+  // A real run names exactly one target, so the value-taking reading decides
+  // unless it names none.
   return findFeatureTarget(argv, {
     ...options,
     unknownArgsTakesValue: false,
