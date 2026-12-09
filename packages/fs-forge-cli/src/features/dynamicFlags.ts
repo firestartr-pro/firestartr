@@ -31,8 +31,11 @@ export interface FeatureTargetArgv {
   org?: string;
 }
 
-/** A flag token, with its value when it is written `--flag=value`. */
-const FLAG_TOKEN = /^(-{1,2}[A-Za-z][\w.-]*)(?:=(.*))?$/;
+/** A flag token, with the value written in the same token when it has one. */
+interface FlagToken {
+  name: string;
+  inline?: string;
+}
 
 function rawFlag(argv: string[], name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -58,29 +61,65 @@ function takesValue(
 }
 
 /**
+ * The flag a token starts, read the way `@oclif/core`'s parser reads it: a long
+ * `--name[=value]`, or a short `-c` that carries its value in the same token
+ * once one follows the char.
+ */
+function flagToken(
+  token: string,
+  options: { argSpecs: FlagSpec[]; flags: FlagInput },
+): FlagToken | undefined {
+  if (token.startsWith('--')) {
+    const [name, ...inline] = token.slice(2).split('=');
+    if (!name) return undefined;
+    return inline.length > 0 ? { name, inline: inline.join('=') } : { name };
+  }
+  const [, char] = token;
+  const declared = Object.entries(options.flags).find(
+    ([, flag]) => flag.char === char,
+  );
+  if (!declared) return undefined;
+  const [name] = declared;
+  // `-f=v` and `-fv` both carry the value in the token; a boolean short flag
+  // takes none, and oclif re-parses what follows it as flags of its own.
+  const inline = token.slice(token[2] === '=' ? 3 : 2);
+  if (!inline || !takesValue(`--${name}`, options.argSpecs, options.flags)) {
+    return { name };
+  }
+  return { name, inline };
+}
+
+/**
  * Reads the target a Feature command names in an argv whose `args.*` flags
  * oclif cannot parse yet. Only the schema says which `args.*` flags are
  * booleans, so `argSpecs` answers first and `flags` covers the rest.
  */
-export function findFeatureTarget(
+function findFeatureTarget(
   argv: string[],
   options: { argSpecs: FlagSpec[]; flags: FlagInput },
 ): FeatureTargetArgv {
   const target: FeatureTargetArgv = {};
+  let parsingFlags = true;
   for (let index = 0; index < argv.length; index++) {
-    const match = FLAG_TOKEN.exec(argv[index]);
-    if (!match) {
-      target.component ??= argv[index];
+    const token = argv[index];
+    // `--` ends the flags: every later token is positional.
+    if (parsingFlags && token === '--') {
+      parsingFlags = false;
       continue;
     }
-    const [, flag, inline] = match;
+    const flag = parsingFlags ? flagToken(token, options) : undefined;
+    if (!flag) {
+      target.component ??= token;
+      continue;
+    }
+    const name = `--${flag.name}`;
     const value =
-      inline ??
-      (takesValue(flag, options.argSpecs, options.flags)
+      flag.inline ??
+      (takesValue(name, options.argSpecs, options.flags)
         ? argv[++index]
         : undefined);
-    if (flag === '--file' || flag === '-f') target.file = value;
-    if (flag === '--org') target.org = value;
+    if (flag.name === 'file') target.file = value;
+    if (flag.name === 'org') target.org = value;
   }
   return target;
 }
