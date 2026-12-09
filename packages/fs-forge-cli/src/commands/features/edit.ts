@@ -1,3 +1,4 @@
+import { orgFromContext } from '../../context/resolve.js';
 import {
   COMPONENT_ARG,
   FEATURE_SCHEMA_FLAGS,
@@ -77,7 +78,12 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
     feature: string,
     target: FeatureTargetArgv,
   ): Promise<string | undefined> {
-    this.target = await loadComponentTarget(target);
+    this.target = await loadComponentTarget({
+      ...target,
+      // `--org` defaults to the same resolution (see `ORG_FLAG`), which the
+      // pre-parse cannot see; an explicit `--org` still wins.
+      org: target.org ?? orgFromContext(),
+    });
     return getFeatureReferences(this.target.claim).find(
       (reference) => reference.name === feature,
     )?.version;
