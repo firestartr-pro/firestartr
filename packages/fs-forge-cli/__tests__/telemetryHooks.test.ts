@@ -6,6 +6,7 @@ import { join } from 'path';
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 
 import finallyHook from '../src/hooks/finally';
+import { CI_VARIABLES } from '../src/telemetry/state';
 import prerunHook from '../src/hooks/prerun';
 
 import type { Command, Config } from '@oclif/core';
@@ -77,6 +78,8 @@ const TOUCHED_ENV = [
   'FS_FORGE_TELEMETRY_ENDPOINT',
   'FS_FORGE_TELEMETRY',
   'DO_NOT_TRACK',
+  'FS_FORGE_INSTALLATION_ID',
+  ...CI_VARIABLES,
 ] as const;
 let originalEnv: Record<string, string | undefined>;
 
@@ -90,6 +93,9 @@ beforeEach(async () => {
   process.env.FS_FORGE_TELEMETRY_ENDPOINT = ENDPOINT;
   process.env.FS_FORGE_TELEMETRY = '1';
   delete process.env.DO_NOT_TRACK;
+  delete process.env.FS_FORGE_INSTALLATION_ID;
+  // GitHub Actions sets CI: the kind assertions must not depend on where they run.
+  for (const name of CI_VARIABLES) delete process.env[name];
 });
 
 afterEach(async () => {
