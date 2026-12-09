@@ -79,7 +79,7 @@ export function ensureInstallId(
   return installId;
 }
 
-const CI_VARIABLES = [
+export const CI_VARIABLES = [
   'CI',
   'GITHUB_ACTIONS',
   'GITLAB_CI',
