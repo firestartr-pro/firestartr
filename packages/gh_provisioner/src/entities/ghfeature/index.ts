@@ -79,7 +79,7 @@ export class EntityGHFeature extends Entity {
 
       this.synthMessage('Synth finished');
 
-      this.synthEnd(JSON.stringify(this.document, null, 2));
+      this.synthMessage(JSON.stringify(this.document, null, 2));
     } catch (err) {
       log.error(
         `[gh-provisioner] ${this.k8sId} error loading resources: ${err}`,

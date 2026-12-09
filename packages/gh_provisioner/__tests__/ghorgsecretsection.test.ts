@@ -56,6 +56,19 @@ describe('EntityGHOrgSecretSection entity', () => {
   });
 
   describe('config generation', () => {
+    it('leaves the synth stream open for the shared flow', async () => {
+      const stream = {
+        fnData: jest.fn(),
+        fnEnd: jest.fn(),
+        fnOnError: jest.fn(),
+      };
+      entity.streamGHProvisioner = stream as any;
+
+      await entity.loadResources('plan');
+
+      expect(stream.fnEnd).not.toHaveBeenCalled();
+    });
+
     it('builds config with encrypted values and SHA-256 hashes for all sections', async () => {
       await entity.loadResources('plan');
 

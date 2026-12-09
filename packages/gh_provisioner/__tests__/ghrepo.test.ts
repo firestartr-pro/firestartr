@@ -33,6 +33,16 @@ describe("EntityGHRepo entity", () => {
 
 
 
+   it("leaves the synth stream open for the shared flow", async () => {
+     const stream = { fnData: jest.fn(), fnEnd: jest.fn(), fnOnError: jest.fn() };
+     entity.streamGHProvisioner = stream as any;
+     mockRepoExists.mockResolvedValueOnce(false);
+
+     await entity.loadResources("apply");
+
+     expect(stream.fnEnd).not.toHaveBeenCalled();
+   });
+
    it("emits branch_protections config for legacy branchProtections in CR", async () => {
      mockRepoExists.mockResolvedValueOnce(false);
      await entity.loadResources("apply");
