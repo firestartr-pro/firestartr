@@ -18,6 +18,15 @@ import { hostname } from 'os';
 
 import { getConnection } from './ctl';
 
+/*
+ * Kubernetes MicroTime fields must have exactly six fractional digits.
+ * Date#toISOString() emits milliseconds only, which the API server rejects
+ * with a 400 ("parsing time ... as ... cannot be handled as a Lease").
+ */
+export function toMicroTime(date: Date): string {
+  return date.toISOString().replace(/\.(\d{3})Z$/, '.$1000Z');
+}
+
 class LeaseAcquisitionError extends Error {
   constructor(message: string) {
     super(message);
@@ -63,11 +72,13 @@ async function tryAcquireOrRenewLease(
       throw new LeaseAcquisitionError('Lease already acquired by another pod');
     }
 
-    lease.spec.acquireTime =
-      new Date().toISOString() as unknown as client.V1MicroTime;
+    lease.spec.acquireTime = toMicroTime(
+      new Date(),
+    ) as unknown as client.V1MicroTime;
 
-    lease.spec.renewTime =
-      new Date().toISOString() as unknown as client.V1MicroTime;
+    lease.spec.renewTime = toMicroTime(
+      new Date(),
+    ) as unknown as client.V1MicroTime;
 
     lease.spec.leaseDurationSeconds = 30;
 
