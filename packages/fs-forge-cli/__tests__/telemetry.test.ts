@@ -377,6 +377,17 @@ describe('telemetryDecision', () => {
     expect(
       telemetryEndpoint(env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://' })),
     ).toBeUndefined();
+    for (const value of ['collector:4318', 'grpc://collector:4317']) {
+      expect(
+        telemetryEndpoint(env({ OTEL_EXPORTER_OTLP_ENDPOINT: value })),
+      ).toBeUndefined();
+      expect(
+        telemetryEndpoint(env({ OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: value })),
+      ).toBeUndefined();
+    }
+    expect(
+      telemetryEndpoint(env({ OTEL_EXPORTER_OTLP_ENDPOINT: '  ' })),
+    ).toBe('https://telemetry.firestartr.dev/v1/logs');
   });
 
   it('supports a custom OTLP endpoint', () => {

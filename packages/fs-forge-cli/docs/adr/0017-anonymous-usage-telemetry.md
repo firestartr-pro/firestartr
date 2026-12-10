@@ -98,7 +98,9 @@ inert.
 
 `OTEL_EXPORTER_OTLP_ENDPOINT` (a base URL, `/v1/logs` is appended) or
 `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` (used as is) sends the same events to the
-user's own collector and nothing to Firestartr. The rules above still apply.
+user's own collector and nothing to Firestartr. A set value that is not an
+`http(s)` URL disables sending instead of falling back to Firestartr. The rules
+above still apply.
 
 ### CI
 

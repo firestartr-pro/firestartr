@@ -208,11 +208,12 @@ export function telemetryEndpoint(
   return DEFAULT_TELEMETRY_ENDPOINT || undefined;
 }
 
+/** Any nonempty value counts, whatever its scheme (`collector:4318`, `grpc://`). */
 function hasCustomEndpointConfigured(env: NodeJS.ProcessEnv): boolean {
   return [
     env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
     env.OTEL_EXPORTER_OTLP_ENDPOINT,
-  ].some((v) => v?.trim().startsWith('http'));
+  ].some((v) => Boolean(v?.trim()));
 }
 
 /**
