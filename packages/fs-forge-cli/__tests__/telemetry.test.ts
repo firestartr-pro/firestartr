@@ -373,6 +373,12 @@ describe('telemetryDecision', () => {
     expect(detectChannel(undefined)).toBe('dev');
   });
 
+  it('never falls back to the public endpoint on an invalid custom one', () => {
+    expect(
+      telemetryEndpoint(env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://' })),
+    ).toBeUndefined();
+  });
+
   it('supports a custom OTLP endpoint', () => {
     expect(
       customEndpoint(

@@ -200,7 +200,19 @@ export function telemetryEndpoint(
 ): string | undefined {
   const override = env.FS_FORGE_TELEMETRY_ENDPOINT?.trim();
   if (override) return override.startsWith('http') ? override : undefined;
-  return customEndpoint(env) ?? (DEFAULT_TELEMETRY_ENDPOINT || undefined);
+  const custom = customEndpoint(env);
+  if (custom) return custom;
+  // A configured but unusable custom endpoint must never fall back to the
+  // public collector: custom mode sends nothing to Firestartr.
+  if (hasCustomEndpointConfigured(env)) return undefined;
+  return DEFAULT_TELEMETRY_ENDPOINT || undefined;
+}
+
+function hasCustomEndpointConfigured(env: NodeJS.ProcessEnv): boolean {
+  return [
+    env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
+    env.OTEL_EXPORTER_OTLP_ENDPOINT,
+  ].some((v) => v?.trim().startsWith('http'));
 }
 
 /**
