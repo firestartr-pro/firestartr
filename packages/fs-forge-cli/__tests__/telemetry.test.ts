@@ -194,8 +194,10 @@ describe('track', () => {
 
   it('does nothing without an endpoint', async () => {
     const fetchImpl = jest.fn();
-    await track(event(), { endpoint: '' });
-    await track(event(), { fetchImpl: fetchImpl as unknown as typeof fetch });
+    await track(event(), {
+      endpoint: '',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -311,9 +313,7 @@ describe('telemetryDecision', () => {
   });
 
   it('is disabled without an endpoint', () => {
-    expect(telemetryDecision(env({}), {}, undefined).reason).toBe(
-      'no-endpoint',
-    );
+    expect(telemetryDecision(env({}), {}, '').reason).toBe('no-endpoint');
   });
 
   it('honours DO_NOT_TRACK above everything', () => {
@@ -395,6 +395,12 @@ describe('telemetryDecision', () => {
     expect(
       customEndpoint(env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'otel' })),
     ).toBeUndefined();
+  });
+
+  it('compiles in the logs endpoint of the collector', () => {
+    expect(telemetryEndpoint(env({}))).toBe(
+      'https://telemetry.firestartr.dev/v1/logs',
+    );
   });
 
   it('reads the endpoint from the environment', () => {

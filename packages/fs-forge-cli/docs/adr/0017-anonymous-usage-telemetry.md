@@ -5,8 +5,7 @@
 Accepted. Follows section 5 of the review comment on
 [firestartr-github-project#31](https://github.com/firestartr-pro/firestartr-github-project/issues/31)
 (client UUID, WAF, exclusion in the analysis). Implemented for
-[firestartr-github-project#31](https://github.com/firestartr-pro/firestartr-github-project/issues/31);
-no endpoint is published yet.
+[firestartr-github-project#31](https://github.com/firestartr-pro/firestartr-github-project/issues/31).
 
 ## Context
 
@@ -91,9 +90,9 @@ not produce an event either, because oclif resolves no command for them.
    root is not under `node_modules`) are `channel=dev` and send nothing.
 6. Otherwise it is enabled.
 
-`FS_FORGE_TELEMETRY_ENDPOINT` overrides the compiled endpoint. The compiled
-default is empty on purpose: with no endpoint, telemetry is inert, which is the
-state until the collector is deployed.
+`FS_FORGE_TELEMETRY_ENDPOINT` overrides the compiled endpoint, which is
+`https://telemetry.firestartr.dev/v1/logs`. Without any endpoint telemetry is
+inert.
 
 ### Custom mode
 
@@ -164,8 +163,7 @@ switching environments is a collector change, not a new CLI release.
 
 - Usage, command mix, version, OS, CI share and result are observable per
   environment without user-identifying data.
-- Telemetry is off until a release ships a non-empty endpoint, and remains
-  inert on machines where the state file cannot be written.
+- Telemetry remains inert on machines where the state file cannot be written.
 - Two concurrent first runs may both generate an installation id; the last
   write wins and the other run reports an id that is no longer stored.
 - Without a central registry, forgetting only deletes the local UUID; events

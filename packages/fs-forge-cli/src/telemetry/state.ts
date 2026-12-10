@@ -158,7 +158,7 @@ export function detectChannel(root: string | undefined): Channel {
  * Precedence: `DO_NOT_TRACK` > `FS_FORGE_TELEMETRY` > stored preference >
  * CI default (off) > dev builds (off) > enabled. `FS_FORGE_TELEMETRY=1`
  * forces sending from CI and dev builds. A missing endpoint disables
- * telemetry: the compiled default is empty until the endpoint exists.
+ * telemetry.
  */
 export function telemetryDecision(
   env: NodeJS.ProcessEnv = process.env,
@@ -183,10 +183,12 @@ export function telemetryDecision(
 }
 
 /**
- * Endpoint compiled into the release. Empty until the telemetry endpoint is
- * deployed; `FS_FORGE_TELEMETRY_ENDPOINT` overrides it (tests, pre).
+ * Endpoint compiled into the release; `FS_FORGE_TELEMETRY_ENDPOINT` overrides
+ * it (tests, pre). The path must be exactly `/v1/logs`: the ingress exposes
+ * nothing else.
  */
-export const DEFAULT_TELEMETRY_ENDPOINT = '';
+export const DEFAULT_TELEMETRY_ENDPOINT =
+  'https://telemetry.firestartr.dev/v1/logs';
 
 /**
  * Where events go. `FS_FORGE_TELEMETRY_ENDPOINT` overrides everything (tests,
