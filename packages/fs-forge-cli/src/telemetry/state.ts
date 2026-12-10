@@ -213,6 +213,18 @@ export function customEndpoint(
   const logs = env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT?.trim();
   if (logs?.startsWith('http')) return logs;
   const base = env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
-  if (base?.startsWith('http')) return `${base.replace(/\/+$/, '')}/v1/logs`;
+  if (base?.startsWith('http')) return appendLogsPath(base);
   return undefined;
+}
+
+/** Appends `/v1/logs` to the URL path, preserving any query string. */
+function appendLogsPath(base: string): string | undefined {
+  try {
+    const url = new URL(base);
+    url.pathname = `${url.pathname.replace(/\/+$/, '')}/v1/logs`;
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return undefined;
+  }
 }

@@ -376,6 +376,11 @@ describe('telemetryDecision', () => {
   it('supports a custom OTLP endpoint', () => {
     expect(
       customEndpoint(
+        env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.me/base/?token=abc' }),
+      ),
+    ).toBe('https://otel.me/base/v1/logs?token=abc');
+    expect(
+      customEndpoint(
         env({ OTEL_EXPORTER_OTLP_ENDPOINT: 'https://otel.me:4318/' }),
       ),
     ).toBe('https://otel.me:4318/v1/logs');
