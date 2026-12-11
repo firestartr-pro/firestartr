@@ -71,9 +71,9 @@ records the start time; `finally` computes `fs.duration_ms` and sends.
 
 A command that fails — including one that succeeds through `this.exit(0)` —
 makes oclif call `process.exit()`. On those paths the hook awaits the send
-(300 ms timeout) so the log record is not killed in flight. When a command returns
-normally the hook does not await: the process exits once the event loop drains
-and the CLI pays no extra latency.
+(1 s timeout) so the log record is not killed in flight. When a command returns
+normally the hook does not await: the process exits once the event loop drains,
+so the send adds no latency unless the endpoint hangs, and then at most the timeout.
 
 `help`, `version` and `telemetry` are never sent. `--help` and `--version` do
 not produce an event either, because oclif resolves no command for them.
