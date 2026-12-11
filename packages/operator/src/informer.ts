@@ -46,7 +46,7 @@ import {
 } from './plan-mode/dependency-wait';
 import { needsDeletionBlocking } from './dependants';
 
-import { OperationType, WorkStatus, getWorkItemIdentity } from './definitions';
+import { OperationType, WorkStatus } from './definitions';
 import type { WorkItemHandler, WorkItem } from './definitions';
 export { OperationType, WorkStatus };
 export type { WorkItemHandler, WorkItem };
@@ -632,19 +632,6 @@ function enqueue(
   queue(workItem);
 }
 
-/**
- * A pending work item may only absorb an event for the same CR instance. A CR
- * deleted and recreated under the same name has a different metadata.uid, so
- * its events must not be merged into the old CR's pending work.
- */
-function sameWorkItemUid(workItem: WorkItem, item: any): boolean {
-  const queued = getWorkItemIdentity(workItem);
-  const incoming = item?.metadata?.uid;
-  // Without UIDs on both sides we cannot tell them apart: keep legacy merge
-  if (!queued || !incoming) return true;
-  return queued === incoming;
-}
-
 function itemPath(kind: string, item: any) {
   return `${item.metadata.namespace}/${kind}/${item.metadata.name}`;
 }
@@ -678,7 +665,7 @@ function setLastWorkItem(
  * @param {WorkItem} lastWorkItem -
  * @returns
  */
-export async function inform(
+async function inform(
   pluralKind: string,
   item: any,
   op: string,
@@ -807,11 +794,7 @@ export async function inform(
       return null;
 
     case 'onMarkedToDeletion':
-      if (
-        workItem !== null &&
-        workItem.workStatus === WorkStatus.PENDING &&
-        sameWorkItemUid(workItem, item)
-      ) {
+      if (workItem !== null && workItem.workStatus === WorkStatus.PENDING) {
         workItem.operation = OperationType.MARKED_TO_DELETION;
         workItem.upsertTime = Date.now();
         return null;
@@ -832,11 +815,7 @@ export async function inform(
       }
 
     case 'onUpdate':
-      if (
-        workItem !== null &&
-        workItem.workStatus === WorkStatus.PENDING &&
-        sameWorkItemUid(workItem, item)
-      ) {
+      if (workItem !== null && workItem.workStatus === WorkStatus.PENDING) {
         workItem.operation = OperationType.UPDATED;
 
         return null;

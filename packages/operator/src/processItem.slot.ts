@@ -1,4 +1,4 @@
-import { WorkItem, WorkStatus, getWorkItemIdentity } from './definitions';
+import { WorkItem, WorkStatus } from './definitions';
 
 import log from './logger';
 
@@ -226,19 +226,6 @@ export class ProcessItemSlot {
     }
 
     const item: any = await workItem.getItem();
-
-    // The work was queued for a specific CR instance. If the CR now stored
-    // under that name has another UID, it was deleted and recreated: the
-    // work belongs to the old CR and must not run against the new one.
-    const queuedUid = getWorkItemIdentity(workItem);
-    const currentUid = item?.metadata?.uid;
-    if (queuedUid && currentUid && queuedUid !== currentUid) {
-      log.info(
-        `Dropping ${workItem.operation} work for ${item.kind}/${item.metadata.name}: queued for uid ${queuedUid} but the current CR has uid ${currentUid}`,
-      );
-      workItem.workStatus = WorkStatus.FINISHED;
-      return;
-    }
 
     workItem.item = item;
 

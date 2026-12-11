@@ -93,17 +93,6 @@ export class Store {
   }
 
   remove(item: any) {
-    // A late delete event of a CR that was already recreated under the same
-    // name must not drop the entry of the new CR.
-    const stored = this.getItem(item)?.item?.metadata?.uid;
-    const incoming = item?.metadata?.uid;
-    if (stored && incoming && stored !== incoming) {
-      log.debug(
-        `Ignored removal of item '${item.metadata.name}' of kind '${this.kind}': uid ${incoming} is not the stored uid ${stored}`,
-      );
-      return;
-    }
-
     log.debug(
       `Removed item '${item.metadata.name}' of kind '${this.kind}' from namespace '${item.metadata.namespace}'`,
     );

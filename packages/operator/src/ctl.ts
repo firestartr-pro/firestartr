@@ -698,28 +698,6 @@ export async function checkIfRenamed(
   }
 }
 
-/**
- * True when the CR stored under the item's name is not the instance the
- * caller holds (it was deleted and recreated under the same name), so a write
- * meant for the old CR must not land on the new one.
- */
-function isOtherInstance(expected: any, current: any): boolean {
-  const expectedUid = expected?.metadata?.uid;
-  const currentUid = current?.metadata?.uid;
-  return !!expectedUid && !!currentUid && expectedUid !== currentUid;
-}
-
-/**
- * JSON Patch `test` op that makes the API server reject the patch when the CR
- * under that name is no longer the instance the caller holds. It closes the
- * gap between the GET and the PATCH, where the CR can be recreated.
- * Kubernetes answers a failed `test` with 422; the caller re-reads the CR.
- */
-function uidPreconditionOps(expected: any): any[] {
-  const uid = expected?.metadata?.uid;
-  return uid ? [{ op: 'test', path: '/metadata/uid', value: uid }] : [];
-}
-
 export async function upsertFinalizer(
   kind: string,
   namespace: string,
@@ -744,14 +722,6 @@ export async function upsertFinalizer(
       throw `Error fetching item for finalizer upsert: ${namespace}/${kind}/${item.metadata.name}: ${getResp.statusText}`;
     }
     const currentItem = await getResp.json();
-
-    if (isOtherInstance(item, currentItem)) {
-      log.info(
-        `The ctl skipped upserting the finalizer '${finalizer}' for '${kind}/${item.metadata.name}': the CR was recreated (uid ${item.metadata.uid} -> ${currentItem.metadata.uid}).`,
-      );
-      return;
-    }
-
     const currentFinalizers: string[] = currentItem.metadata.finalizers || [];
 
     if (currentFinalizers.includes(finalizer)) {
@@ -767,7 +737,6 @@ export async function upsertFinalizer(
 
     const newFinalizers = [...currentFinalizers, finalizer];
     const body = JSON.stringify([
-      ...uidPreconditionOps(item),
       {
         op: 'add',
         path: '/metadata/finalizers',
@@ -790,11 +759,9 @@ export async function upsertFinalizer(
       return patchResp.json();
     }
 
-    // 409: concurrent write. 422: the uid test failed, so the CR was
-    // recreated; the next GET sees the new uid and drops the write.
-    if (patchResp.status === 409 || patchResp.status === 422) {
+    if (patchResp.status === 409) {
       log.debug(
-        `Conflict (${patchResp.status}) upserting finalizer '${finalizer}' for '${kind}/${item.metadata.name}' (attempt ${attempt + 1}), retrying.`,
+        `Conflict upserting finalizer '${finalizer}' for '${kind}/${item.metadata.name}' (attempt ${attempt + 1}), retrying.`,
       );
       continue;
     }
@@ -843,14 +810,6 @@ export async function unsetFinalizer(
       throw `Error fetching item for finalizer unset: ${namespace}/${kind}/${name}: ${getResp.statusText}`;
     }
     const currentItem = await getResp.json();
-
-    if (isOtherInstance(itemObj, currentItem)) {
-      log.info(
-        `The ctl skipped unsetting the finalizer '${finalizer}' for '${kind}/${name}': the CR was recreated (uid ${itemObj.metadata.uid} -> ${currentItem.metadata.uid}).`,
-      );
-      return;
-    }
-
     const currentFinalizers: string[] = currentItem.metadata.finalizers || [];
 
     if (!currentFinalizers.includes(finalizer)) {
@@ -868,7 +827,6 @@ export async function unsetFinalizer(
       (f: string) => f !== finalizer,
     );
     const body = JSON.stringify([
-      ...uidPreconditionOps(itemObj),
       {
         op: 'replace',
         path: '/metadata/finalizers',
@@ -891,11 +849,9 @@ export async function unsetFinalizer(
       return patchResp.json();
     }
 
-    // 409: concurrent write. 422: the uid test failed, so the CR was
-    // recreated; the next GET sees the new uid and drops the write.
-    if (patchResp.status === 409 || patchResp.status === 422) {
+    if (patchResp.status === 409) {
       log.debug(
-        `Conflict (${patchResp.status}) unsetting finalizer '${finalizer}' for '${kind}/${name}' (attempt ${attempt + 1}), retrying.`,
+        `Conflict unsetting finalizer '${finalizer}' for '${kind}/${name}' (attempt ${attempt + 1}), retrying.`,
       );
       continue;
     }
