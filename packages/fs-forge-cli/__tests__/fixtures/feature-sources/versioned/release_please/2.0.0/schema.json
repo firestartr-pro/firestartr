@@ -5,6 +5,10 @@
     "current_only": {
       "type": "string",
       "description": "Arg only release_please 2.0.0 accepts"
+    },
+    "setting": {
+      "type": "boolean",
+      "description": "Arg whose type changed in release_please 2.0.0"
     }
   },
   "additionalProperties": false,
