@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.1](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.3.0...fs-forge-cli-v3.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **fs-forge-cli:** raise the telemetry timeout from 300ms to 1s ([#355](https://github.com/firestartr-pro/firestartr/issues/355)) ([e96c6a0](https://github.com/firestartr-pro/firestartr/commit/e96c6a03ac861d0bda8d603ed8657e0221b3baee))
+
 ## [3.3.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.2.0...fs-forge-cli-v3.3.0) (2026-12-11)
 
 
