@@ -4,6 +4,7 @@ import { join } from 'path';
 
 import {
   ALLOWED_ATTRIBUTES,
+  DEFAULT_TIMEOUT_MS,
   buildPayload,
   flagNames,
   hostArch,
@@ -219,6 +220,20 @@ describe('track', () => {
       'x-fs-installation-id': event().installationId,
     });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('allows a fresh connection from a slow network before timing out', async () => {
+    const timeout = jest.spyOn(AbortSignal, 'timeout');
+    try {
+      await track(event(), {
+        endpoint: ENDPOINT,
+        fetchImpl: jest.fn(async () => new Response('{}')) as unknown as typeof fetch,
+      });
+      expect(timeout).toHaveBeenCalledWith(DEFAULT_TIMEOUT_MS);
+      expect(DEFAULT_TIMEOUT_MS).toBeGreaterThanOrEqual(1000);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 });
 
