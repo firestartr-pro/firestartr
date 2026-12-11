@@ -29,6 +29,8 @@ const RETRYABLE_STATUSES = new Set([429, 503]);
 const MAX_ATTEMPTS = 4;
 const BASE_DELAY_MS = 500;
 const MAX_DELAY_MS = 10_000;
+// The longest server-requested wait we accept. Longer than this, the caller
+// gets the 429/503 back instead of being held up.
 const MAX_RETRY_AFTER_MS = 30_000;
 
 let sleep = (ms: number) =>
@@ -70,16 +72,22 @@ function errorCode(err: any): string | undefined {
   return undefined;
 }
 
+/** The delay the server asked for, in ms, or undefined if it gave none. */
 function retryAfterMs(headers: any, body: any): number | undefined {
   const header =
     typeof headers?.get === 'function'
       ? headers.get('retry-after')
       : (headers?.['retry-after'] ?? headers?.['Retry-After']);
 
-  const fromHeader = Number(header);
+  if (header !== undefined && header !== null && `${header}`.trim() !== '') {
+    const seconds = Number(header);
 
-  if (header !== undefined && header !== null && Number.isFinite(fromHeader)) {
-    return Math.min(fromHeader * 1000, MAX_RETRY_AFTER_MS);
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+
+    // Retry-After may also be an HTTP date (RFC 9110 section 10.2.3).
+    const date = Date.parse(`${header}`);
+
+    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
   }
 
   let parsed = body;
@@ -95,7 +103,7 @@ function retryAfterMs(headers: any, body: any): number | undefined {
   const fromBody = Number(parsed?.details?.retryAfterSeconds);
 
   return Number.isFinite(fromBody) && fromBody > 0
-    ? Math.min(fromBody * 1000, MAX_RETRY_AFTER_MS)
+    ? fromBody * 1000
     : undefined;
 }
 
@@ -147,6 +155,30 @@ async function withTransientRetry<T>(
 
     await sleep(delay);
   }
+}
+
+/**
+ * Retry a 429/503 after the delay the server asked for. When that delay is
+ * over MAX_RETRY_AFTER_MS, give the response back instead of retrying early.
+ */
+function retryableStatusDecision(
+  status: number,
+  headers: any,
+  body: any,
+): RetryDecision | null {
+  if (!RETRYABLE_STATUSES.has(status)) return null;
+
+  const delayMs = retryAfterMs(headers, body);
+
+  if (delayMs !== undefined && delayMs > MAX_RETRY_AFTER_MS) {
+    log.warn(
+      `Kubernetes API asked to retry after ${delayMs}ms, over the ${MAX_RETRY_AFTER_MS}ms limit; not retrying.`,
+    );
+
+    return null;
+  }
+
+  return { reason: `HTTP ${status}`, delayMs };
 }
 
 function classifyNetworkError(
@@ -204,11 +236,12 @@ export async function apiFetch(
     ({ value, error }) => {
       if (error) return classifyNetworkError(error, idempotent);
 
-      if (value && RETRYABLE_STATUSES.has(value.response.status)) {
-        return {
-          reason: `HTTP ${value.response.status}`,
-          delayMs: retryAfterMs(value.response.headers, value.body),
-        };
+      if (value) {
+        return retryableStatusDecision(
+          value.response.status,
+          value.response.headers,
+          value.body,
+        );
       }
 
       return null;
@@ -237,12 +270,7 @@ export async function withK8sApi<T>(
 
       // ApiException carries the HTTP status as a numeric `code`.
       if (typeof error.code === 'number') {
-        return RETRYABLE_STATUSES.has(error.code)
-          ? {
-              reason: `HTTP ${error.code}`,
-              delayMs: retryAfterMs(error.headers, error.body),
-            }
-          : null;
+        return retryableStatusDecision(error.code, error.headers, error.body);
       }
 
       return classifyNetworkError(error, idempotent);

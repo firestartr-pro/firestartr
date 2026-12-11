@@ -210,6 +210,38 @@ describe('apiFetch retries', () => {
     expect(sleeps).toEqual([1000]);
   });
 
+  it('honours a Retry-After HTTP date', async () => {
+    const now = Date.parse('2026-12-11T12:00:00Z');
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+
+    try {
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce(
+          response(503, {}, {'retry-after': new Date(now + 5000).toUTCString()}),
+        )
+        .mockResolvedValueOnce(response(200, {}));
+
+      const r = await apiFetch(url, {method: 'GET'});
+
+      expect(r.status).toBe(200);
+      expect(sleeps).toEqual([5000]);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('returns a 429 at once when Retry-After is over the limit', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue(
+      response(429, {}, {'retry-after': '60'}),
+    );
+
+    const r = await apiFetch(url, {method: 'GET'});
+
+    expect(r.status).toBe(429);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(sleeps).toHaveLength(0);
+  });
+
   it('returns other error statuses without retrying', async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce(response(400, {}));
 
@@ -281,6 +313,19 @@ describe('withK8sApi retries', () => {
     await expect(withK8sApi('list kinds', call)).resolves.toBe('done');
     expect(call).toHaveBeenCalledTimes(2);
     expect(sleeps).toEqual([3000]);
+  });
+
+  it('throws a 429 ApiException at once when retryAfterSeconds is over the limit', async () => {
+    const throttled = Object.assign(new Error('HTTP-Code: 429'), {
+      code: 429,
+      headers: {},
+      body: JSON.stringify({details: {retryAfterSeconds: 120}}),
+    });
+    const call = jest.fn().mockRejectedValue(throttled);
+
+    await expect(withK8sApi('list kinds', call)).rejects.toBe(throttled);
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(sleeps).toHaveLength(0);
   });
 
   it('does not retry a 404 ApiException', async () => {
