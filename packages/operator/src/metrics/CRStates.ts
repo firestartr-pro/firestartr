@@ -6,6 +6,7 @@ import { getConnection } from '../ctl';
 import { SYNC_DEFAULT_ERROR_MESSAGE } from '../utils/operationErrorMessages';
 
 import log from '../logger';
+import { withK8sApi } from '../utils/api-call';
 
 const INTERVAL_IN_SEGS = 60;
 
@@ -213,7 +214,9 @@ export default class CRStateMetrics {
     try {
       const apix = kc.makeApiClient(ApiextensionsV1Api);
       const name = `${this.kind}.firestartr.dev`;
-      const crdResp = await (apix as any).readCustomResourceDefinition(name);
+      const crdResp = await withK8sApi<any>(`read CRD ${name}`, () =>
+        (apix as any).readCustomResourceDefinition(name),
+      );
       const crdBody = crdResp?.body ?? crdResp;
       const versions: Array<any> = crdBody?.spec?.versions || [];
       apiVersion =
@@ -229,21 +232,22 @@ export default class CRStateMetrics {
 
     this.fListCRs = async (): Promise<CustomResource[]> => {
       try {
-        let response: any;
-        if (scope === 'Cluster') {
-          response = await k8sApi.listClusterCustomObject({
-            group: 'firestartr.dev',
-            version: apiVersion,
-            plural: this.kind,
-          } as any);
-        } else {
-          response = await k8sApi.listNamespacedCustomObject({
+        const response: any = await withK8sApi(`list ${this.kind}`, () => {
+          if (scope === 'Cluster') {
+            return k8sApi.listClusterCustomObject({
+              group: 'firestartr.dev',
+              version: apiVersion,
+              plural: this.kind,
+            } as any);
+          }
+
+          return k8sApi.listNamespacedCustomObject({
             group: 'firestartr.dev',
             version: apiVersion,
             namespace: this.namespace,
             plural: this.kind,
           } as any);
-        }
+        });
 
         const body = response as K8sListResponse<CustomResource>;
         return body.items;
