@@ -231,10 +231,7 @@ export default class Preflight extends Command {
   ): Promise<void> {
     if (kindId === 'tfworkspace') {
       if (json) {
-        process.stdout.write(
-          `${JSON.stringify({ status: 'ok', kind: 'TFWorkspaceClaim', name })}\n`,
-        );
-        process.exit(0);
+        jsonOutput(this, 0, { status: 'ok', kind: 'TFWorkspaceClaim', name });
       }
       this.log('OK: nothing to check (tfworkspace is claims-only)');
       return;
