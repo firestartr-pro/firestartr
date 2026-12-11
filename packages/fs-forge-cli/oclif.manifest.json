@@ -1558,6 +1558,88 @@
         "edit.js"
       ]
     },
+    "hydrate": {
+      "aliases": [],
+      "args": {
+        "kind": {
+          "description": "Claim kind (short ID; full *Claim names remain supported)",
+          "name": "kind",
+          "options": [
+            "argodeploy",
+            "ArgoDeployClaim",
+            "component",
+            "ComponentClaim",
+            "domain",
+            "DomainClaim",
+            "group",
+            "GroupClaim",
+            "orgruleset",
+            "OrgRulesetClaim",
+            "orgsettings",
+            "OrgSettingsClaim",
+            "orgwebhook",
+            "OrgWebhookClaim",
+            "secrets",
+            "SecretsClaim",
+            "system",
+            "SystemClaim",
+            "tfworkspace",
+            "TFWorkspaceClaim",
+            "user",
+            "UserClaim"
+          ],
+          "required": true
+        },
+        "name": {
+          "description": "Claim name",
+          "name": "name",
+          "required": true
+        }
+      },
+      "description": "Dispatch an existing claim's hydration workflow. Network access requires GITHUB_TOKEN authentication.",
+      "examples": [
+        "<%= config.bin %> <%= command.id %> component my-svc --org my-org",
+        "<%= config.bin %> <%= command.id %> component my-svc --org my-org --commit",
+        "<%= config.bin %> <%= command.id %> tfworkspace my-tf --org my-org --commit --no-wait"
+      ],
+      "flags": {
+        "org": {
+          "description": "GitHub organization containing the claims repo (default: FSCRT_ORG, then the config entry matching the current directory)",
+          "env": "FSCRT_ORG",
+          "name": "org",
+          "noCacheDefault": true,
+          "hasDynamicHelp": false,
+          "multiple": false,
+          "type": "option"
+        },
+        "commit": {
+          "description": "Dispatch the hydrate workflow",
+          "name": "commit",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "no-wait": {
+          "description": "Skip waiting for the hydrate workflow to complete",
+          "name": "no-wait",
+          "allowNo": false,
+          "type": "boolean"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "hydrate",
+      "pluginAlias": "@firestartr/fs-forge-cli",
+      "pluginName": "@firestartr/fs-forge-cli",
+      "pluginType": "core",
+      "strict": true,
+      "enableJsonFlag": false,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "hydrate.js"
+      ]
+    },
     "kinds": {
       "aliases": [],
       "args": {},
