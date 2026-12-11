@@ -1690,6 +1690,58 @@
         "preflight.js"
       ]
     },
+    "telemetry": {
+      "aliases": [],
+      "args": {
+        "action": {
+          "default": "status",
+          "description": "What to do with telemetry",
+          "name": "action",
+          "options": [
+            "enable",
+            "disable",
+            "status"
+          ],
+          "required": false
+        }
+      },
+      "description": "Show or change anonymous usage telemetry (command name, flag names, versions, OS, architecture, CI, result, duration)",
+      "examples": [
+        "<%= config.bin %> <%= command.id %> status",
+        "<%= config.bin %> <%= command.id %> disable",
+        "<%= config.bin %> <%= command.id %> disable --forget",
+        "<%= config.bin %> <%= command.id %> status --json"
+      ],
+      "flags": {
+        "json": {
+          "description": "Output as JSON",
+          "name": "json",
+          "allowNo": false,
+          "type": "boolean"
+        },
+        "forget": {
+          "description": "With disable: also delete the local installation id",
+          "name": "forget",
+          "allowNo": false,
+          "type": "boolean"
+        }
+      },
+      "hasDynamicHelp": false,
+      "hiddenAliases": [],
+      "id": "telemetry",
+      "pluginAlias": "@firestartr/fs-forge-cli",
+      "pluginName": "@firestartr/fs-forge-cli",
+      "pluginType": "core",
+      "strict": true,
+      "summary": "Show or change anonymous usage telemetry.",
+      "enableJsonFlag": false,
+      "isESM": true,
+      "relativePath": [
+        "dist",
+        "commands",
+        "telemetry.js"
+      ]
+    },
     "validate": {
       "aliases": [],
       "args": {},
