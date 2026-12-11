@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.1](https://github.com/firestartr-pro/firestartr/compare/v3.3.0...v3.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **operator:** send Lease times as MicroTime so the leader can renew ([#351](https://github.com/firestartr-pro/firestartr/issues/351)) ([9b89a27](https://github.com/firestartr-pro/firestartr/commit/9b89a27584c01564f7f72ceea5f6bf4f99f6b5b7)), closes [#350](https://github.com/firestartr-pro/firestartr/issues/350)
+
 ## [3.3.0](https://github.com/firestartr-pro/firestartr/compare/v3.2.0...v3.3.0) (2026-12-07)
 
 
