@@ -10,6 +10,75 @@ fi
 LOG_FILE="${E2E_LOG_FILE:-$RUNNER_TEMP/e2e-tests${SUITE:+-${SUITE}}.log}"
 TEST_STEP_OUTCOME="${TEST_STEP_OUTCOME:-unknown}"
 
+# ── Size budgets (bytes) ──────────────────────────────────────────────
+# GitHub rejects a step summary larger than 1024 KiB, so every large
+# section has its own budget and the whole file has a global guard.
+# The guard matters because $GITHUB_STEP_SUMMARY can already hold content
+# from earlier steps of the job (e.g. load-crd-upgrade-baseline-image.sh).
+JEST_MAX_BYTES=307200            # 300 KiB
+JEST_FALLBACK_MAX_BYTES=51200    # 50 KiB
+DIAG_MAX_BYTES=307200            # 300 KiB
+SUMMARY_MAX_BYTES=921600         # 900 KiB global guard
+NOTICE_RESERVE_BYTES=1024                             # room for notice + fences
+
+ARTIFACT_NAME="e2e-logs-${SUITE:-all}-${GITHUB_RUN_ID:-<run id>}"
+
+file_size() {
+  LC_ALL=C wc -c < "$1" 2>/dev/null | tr -d '[:space:]' || true
+}
+
+# append_capped <max_bytes> <file>
+# Appends <file> to the step summary. If it does not fit in <max_bytes>
+# (or in what is left under the global guard), keeps the LAST bytes, cut at
+# a line boundary, and prefixes a notice pointing at the logs artifact.
+# Never fails on a missing or empty file.
+append_capped() {
+  local max="$1" file="$2"
+  [ -s "$file" ] || return 0
+
+  local current remaining size kept omitted
+  current=$(file_size "$GITHUB_STEP_SUMMARY")
+  remaining=$(( SUMMARY_MAX_BYTES - ${current:-0} - NOTICE_RESERVE_BYTES ))
+  [ "$remaining" -lt "$max" ] && max="$remaining"
+
+  size=$(file_size "$file")
+
+  local body="$file"
+  if [ "$max" -le 0 ]; then
+    {
+      echo "> ⚠️ Truncated: $(( (size + 1023) / 1024 )) KiB omitted (summary size limit reached)."
+      echo "> Full output in artifact \`${ARTIFACT_NAME}\`."
+    } >> "$GITHUB_STEP_SUMMARY"
+    return 0
+  fi
+
+  if [ "$size" -gt "$max" ]; then
+    body="${file}.capped"
+    # Keep the tail. Drop the first line only if the cut landed inside it,
+    # i.e. the byte just before the kept range is not a newline.
+    if [ "$(LC_ALL=C tail -c $((max + 1)) "$file" | LC_ALL=C head -c 1 | od -An -c | tr -d ' ')" = '\n' ]; then
+      LC_ALL=C tail -c "$max" "$file" > "$body" || true
+    else
+      LC_ALL=C tail -c "$max" "$file" | LC_ALL=C tail -n +2 > "$body" || true
+    fi
+    kept=$(file_size "$body")
+    omitted=$(( (size - kept + 1023) / 1024 ))
+    {
+      echo "> ⚠️ Truncated: ${omitted} KiB omitted. Full output in artifact"
+      echo "> \`${ARTIFACT_NAME}\`."
+      echo ""
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+
+  {
+    echo '```'
+    cat "$body"
+    echo '```'
+  } >> "$GITHUB_STEP_SUMMARY"
+  [ "$body" = "$file" ] || rm -f "$body"
+  return 0
+}
+
 {
   echo "## E2E Tests Summary${SUITE_PREFIX}"
   echo ""
@@ -58,22 +127,24 @@ JEST_OUTPUT=$(awk '
   /^$/{print; next}
 ' "$SUMMARY_LOG")
 
+JEST_FILE="$RUNNER_TEMP/e2e-jest${SUITE:+-${SUITE}}.txt"
 if [ -n "$JEST_OUTPUT" ]; then
-  {
-    echo "### Jest output"
-    echo '```'
-    echo "$JEST_OUTPUT"
-    echo '```'
-  } >> "$GITHUB_STEP_SUMMARY"
+  printf '%s\n' "$JEST_OUTPUT" > "$JEST_FILE"
+  echo "### Jest output" >> "$GITHUB_STEP_SUMMARY"
+  append_capped "$JEST_MAX_BYTES" "$JEST_FILE"
 elif [ "${TEST_STEP_OUTCOME}" != "success" ]; then
   {
     echo "### Jest final output"
     echo "No Jest output block found. Showing final error lines only."
-    echo '```'
-    grep -E '(^FAIL |^FATAL ERRORS:|^Error:|ERROR|Error:|DLH|failed|Failure)' "$SUMMARY_LOG" | tail -80 || true
-    echo '```'
   } >> "$GITHUB_STEP_SUMMARY"
+  grep -E '(^FAIL |^FATAL ERRORS:|^Error:|ERROR|Error:|DLH|failed|Failure)' "$SUMMARY_LOG" | tail -80 > "$JEST_FILE" || true
+  if [ -s "$JEST_FILE" ]; then
+    append_capped "$JEST_FALLBACK_MAX_BYTES" "$JEST_FILE"
+  else
+    echo "No matching error lines." >> "$GITHUB_STEP_SUMMARY"
+  fi
 fi
+rm -f "$JEST_FILE"
 
 # ── Lifecycle timeline ────────────────────────────────────────────────
 LIFECYCLE_FILE="$RUNNER_TEMP/e2e-lifecycle${SUITE:+-${SUITE}}.txt"
@@ -124,8 +195,6 @@ if [ -s "$DIAG_FILE" ]; then
   {
     echo ""
     echo "### Failure diagnostics"
-    echo '```'
-    cat "$DIAG_FILE"
-    echo '```'
   } >> "$GITHUB_STEP_SUMMARY"
+  append_capped "$DIAG_MAX_BYTES" "$DIAG_FILE"
 fi
