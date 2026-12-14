@@ -102,6 +102,12 @@ describe('resolveFeatureSchema', () => {
     );
   });
 
+  it('reports a Feature the source lacks as unknown, ref or not', async () => {
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, 'nope', {ref: 'nope-v1'}),
+    ).rejects.toThrow('Unknown Feature: nope');
+  });
+
   it('rejects an invalid Feature name before reading the index', async () => {
     await expect(
       resolveFeatureSchema(RELEASED_SOURCE, '../x'),
