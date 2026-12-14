@@ -240,7 +240,7 @@ jobs:
         with:
           name: e2e-logs-unit-${{ github.run_id }}
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: warn
           path: |
             ${{ runner.temp }}/e2e-tests-unit.log
 
@@ -471,7 +471,7 @@ jobs:
         with:
           name: e2e-logs-${{ matrix.suite }}-${{ github.run_id }}
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: warn
           path: |
             ${{ runner.temp }}/e2e-tests-${{ matrix.suite }}.log
             ${{ runner.temp }}/e2e-clean-${{ matrix.suite }}.log
