@@ -7,6 +7,7 @@ import { runtimeFlags } from '../utils/runtimeFlags.js';
 
 import type { FlagInput } from '@oclif/core/interfaces';
 import type { FlagSpec } from '../utils/deriveFlags.js';
+import type { FeaturePin } from '../utils/featureSchema.js';
 
 /** The fixed Feature-reference fields every Feature command accepts. */
 export const FEATURE_REFERENCE_SPECS: FlagSpec[] = [
@@ -167,11 +168,11 @@ function findFeatureTarget(
 
 /**
  * The target a Feature command names in an argv whose `args.*` flags oclif
- * cannot parse yet. The only schema known before the pin is the current one, so
- * it cannot say what an `args.*` flag that only the pin declares expects: a
- * reading that gives such a flag a value can swallow the target itself (edit
- * without `--version` reads an older schema), while one that gives it none can
- * read the flag's value as the target.
+ * cannot parse yet. The only schema known before the pin is resolved is the
+ * index's current one, so it cannot say what an `args.*` flag that only the pin
+ * declares expects: a reading that gives such a flag a value can swallow the
+ * target itself (edit without `--version` reads an older schema), while one
+ * that gives it none can read the flag's value as the target.
  *
  * `--file` is explicit and both readings read it the same, so it names the
  * target on its own: a COMPONENT one reading invents is either an args value or
@@ -218,21 +219,21 @@ export interface FeatureArgsOptions {
   /** The command's own flags, whose booleans take no value in the argv. */
   flags?: FlagInput;
   /**
-   * The version the target claim pins, asked only when the argv pins none. It
-   * gets the target read from the argv, since the pin needs that claim.
+   * The pin the target claim stores, asked only when the argv pins none. It gets
+   * the target read from the argv, since the pin needs that claim.
    */
-  pinnedVersion?: (
+  pinnedPin?: (
     feature: string,
     target: FeatureTargetArgv,
-  ) => Promise<string | undefined>;
+  ) => Promise<FeaturePin>;
 }
 
 /**
  * Resolves the schema-derived `args.*` flags for `--name <feature>`.
  *
- * `--version` decides the version. A `--ref` pin is a git reference, not a
- * version, so the Feature index decides, as it does for a command that passes
- * no `pinnedVersion`: only `features edit` knows the version the claim pins.
+ * `--version` or a release-tag `--ref` decides the version. Without an argv
+ * pin, a command that passes no `pinnedPin` reads the index's current version:
+ * only `features edit` knows the pin the claim stores.
  */
 export async function resolveFeatureArgs(
   argv: string[],
@@ -249,24 +250,25 @@ export async function resolveFeatureArgs(
   }
   const source = sourceFlag ?? DEFAULT_FEATURE_SOURCE;
   const refresh = argv.includes('--refresh');
-  let version = rawFlag(argv, 'version');
-  if (
-    version === undefined &&
-    rawFlag(argv, 'ref') === undefined &&
-    options.pinnedVersion
-  ) {
-    // The index's current schema is the one `main` resolves, and it is the only
-    // thing that says which `args.*` tokens take a value, so resolve it before
-    // asking for the pin: the pin lives in the claim the argv names.
+  let pin: FeaturePin = {
+    version: rawFlag(argv, 'version'),
+    ref: rawFlag(argv, 'ref'),
+  };
+  if (pin.version === undefined && pin.ref === undefined && options.pinnedPin) {
+    // The index's current schema is the only thing that says which `args.*`
+    // tokens take a value, so resolve it before asking for the pin: the pin
+    // lives in the claim the argv names.
     const current = await resolveFeatureSchema(source, name, { refresh });
     const argSpecs = featureArgSpecs(current);
-    version = await options.pinnedVersion(
+    pin = await options.pinnedPin(
       name,
       featureTarget(argv, { argSpecs, flags: options.flags ?? {} }),
     );
-    if (version === undefined) return { schema: current, specs: argSpecs };
+    if (pin.version === undefined && pin.ref === undefined) {
+      return { schema: current, specs: argSpecs };
+    }
   }
-  const schema = await resolveFeatureSchema(source, name, { version, refresh });
+  const schema = await resolveFeatureSchema(source, name, { ...pin, refresh });
   return { schema, specs: featureArgSpecs(schema) };
 }
 

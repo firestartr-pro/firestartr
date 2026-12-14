@@ -20,6 +20,7 @@ import {
 
 import type { ComponentTarget } from '../../features/mutation.js';
 import type { FeatureTargetArgv } from '../../features/dynamicFlags.js';
+import type { FeaturePin } from '../../utils/featureSchema.js';
 
 export default class FeaturesEdit extends FeatureSchemaCommand {
   static get applyFeatureDefaults(): boolean {
@@ -31,13 +32,13 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
 
   static args = COMPONENT_ARG;
   static description =
-    'Edit a Feature reference on a ComponentClaim. Pass --name <feature> with --help to load schema-derived args.* flags. Omit --version and --ref to preserve the current pin.';
+    'Edit a Feature reference on a ComponentClaim. Pass --name <feature> with --help to load schema-derived args.* flags. Those flags come from the Feature index current version; the pinned version is resolved when the command runs. Omit --version and --ref to preserve the current pin.';
   static usage =
     '(COMPONENT | --file <path>) --name <feature> [--version <version> | --ref <ref>]';
   static helpRelationships = [FEATURE_TARGET_RELATIONSHIP];
   static examples = [
     '<%= config.bin %> <%= command.id %> my-component --name logging --org my-org',
-    '<%= config.bin %> <%= command.id %> --file component.yaml --name logging --ref main',
+    '<%= config.bin %> <%= command.id %> --file component.yaml --name logging --ref logging-v1',
   ];
   static flags = {
     ...FEATURE_SCHEMA_FLAGS,
@@ -78,12 +79,13 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
 
   /**
    * An edit preserves the stored pin, so its `args.*` flags come from the
-   * pinned version's schema: `validate` already resolves the claim that way.
+   * schema the pinned version or ref names: `validate` already resolves the
+   * claim that way.
    */
-  protected async pinnedFeatureVersion(
+  protected async pinnedFeaturePin(
     feature: string,
     target: FeatureTargetArgv,
-  ): Promise<string | undefined> {
+  ): Promise<FeaturePin> {
     this.preloadedTarget = {
       ...target,
       // `--org` defaults to the same resolution (see `ORG_FLAG`), which the
@@ -91,9 +93,10 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
       org: target.org ?? orgFromContext(),
     };
     this.target = await loadComponentTarget(this.preloadedTarget);
-    return getFeatureReferences(this.target.claim).find(
+    const pinned = getFeatureReferences(this.target.claim).find(
       (reference) => reference.name === feature,
-    )?.version;
+    );
+    return { version: pinned?.version, ref: pinned?.ref };
   }
 
   /**
