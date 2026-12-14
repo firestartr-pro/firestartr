@@ -124,6 +124,7 @@ export default class Delete extends Command {
               claimType: kind,
               claimName: name,
               label: 'Unprovisioning',
+              action: 'Unprovision',
               extra: audit.result(),
             },
           );

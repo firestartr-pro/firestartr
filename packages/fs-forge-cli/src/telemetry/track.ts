@@ -39,7 +39,7 @@ export interface TrackOptions {
   timeoutMs?: number;
 }
 
-const DEFAULT_TIMEOUT_MS = 300;
+export const DEFAULT_TIMEOUT_MS = 1000;
 
 /**
  * Flag *names* from argv. Values never leave the machine: anything that does

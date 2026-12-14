@@ -5,9 +5,11 @@ import {
   describe,
   expect,
   it,
+  jest,
 } from '@jest/globals';
 import {Command, Config} from '@oclif/core';
 import {captureOutput} from '@oclif/test';
+import * as childProcess from 'child_process';
 import {tmpdir} from 'os';
 import {join} from 'path';
 import YAML from 'yaml';
@@ -19,6 +21,8 @@ import FeaturesList from '../src/commands/features/list';
 import FeaturesRemove from '../src/commands/features/remove';
 import Validate from '../src/commands/validate';
 import CustomHelp from '../src/help';
+
+jest.mock('child_process', () => ({execFileSync: jest.fn()}));
 
 const ROOT = process.cwd();
 const ORIGINAL_CACHE_DIR = process.env.FS_FORGE_FEATURE_CACHE_DIR;
@@ -44,6 +48,34 @@ const COMPONENT_WITH_FEATURES = join(
   'fixtures',
   'valid',
   'component-with-features.yaml',
+);
+const COMPONENT_WITH_PINNED_FEATURE = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-pinned-version.yaml',
+);
+const COMPONENT_WITH_PINNED_CURRENT = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-pinned-current.yaml',
+);
+const COMPONENT_WITH_REF_PIN = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-ref-pinned.yaml',
+);
+const COMPONENT_WITH_ARRAY_ARGS = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-array-args.yaml',
 );
 
 beforeAll(() => {
@@ -118,6 +150,334 @@ describe('Feature CRUD', () => {
     expect(features).toEqual([
       {name: 'feature_a', ref: 'next', args: {enabled: false}},
       {name: 'other', ref: 'main', args: {}},
+    ]);
+  });
+
+  it('edits a Feature against the version the claim pins', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '-f',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--no-args.pinned_only',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '1.8.1',
+        args: {pinned_only: false},
+      },
+    ]);
+  });
+
+  it('validates the merged args against the version the claim pins', async () => {
+    const {error} = await run(FeaturesEdit, [
+      '-f',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--args.json',
+      '{"current_only":"x"}',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('must NOT have additional properties');
+  });
+
+  it('takes a negative number as the value of a pinned args flag', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_CURRENT,
+      '--name',
+      'release_please',
+      '--args.current_only',
+      '-1',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '2.0.0',
+        args: {current_only: '-1'},
+      },
+    ]);
+  });
+
+  it('reads the file of an attached short flag value', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      `-f${COMPONENT_WITH_PINNED_CURRENT}`,
+      '--name',
+      'release_please',
+      '--args.current_only',
+      'ok',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '2.0.0',
+        args: {current_only: 'ok'},
+      },
+    ]);
+  });
+
+  it('reads the target after the -- end-of-options separator', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_CURRENT,
+      '--name',
+      'release_please',
+      '--args.current_only',
+      'ok',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+      '--',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '2.0.0',
+        args: {current_only: 'ok'},
+      },
+    ]);
+  });
+
+  it('reads the COMPONENT positional after a --no-args flag', async () => {
+    const env = process.env;
+    const {FSCRT_ORG: org, FS_FORGE_CONFIG: config} = env;
+    delete env.FSCRT_ORG;
+    env.FS_FORGE_CONFIG = join(tmpdir(), 'fs-forge-missing-config.yaml');
+    try {
+      const {error} = await run(FeaturesEdit, [
+        '--source',
+        RELEASED_FEATURE_SOURCE,
+        '--name',
+        'release_please',
+        '--no-args.pinned_only',
+        'my-component',
+      ]);
+
+      expect(error?.message).toContain('--org or FSCRT_ORG is required');
+    } finally {
+      if (org === undefined) delete env.FSCRT_ORG;
+      else env.FSCRT_ORG = org;
+      if (config === undefined) delete env.FS_FORGE_CONFIG;
+      else env.FS_FORGE_CONFIG = config;
+    }
+  });
+
+  it('reads the org of a positional COMPONENT from FSCRT_ORG', async () => {
+    const env = process.env;
+    const {FSCRT_ORG: org, GITHUB_TOKEN: token} = env;
+    const gh = childProcess.execFileSync as unknown as jest.Mock;
+    gh.mockImplementation(() => {
+      throw new Error('gh is not available');
+    });
+    env.FSCRT_ORG = 'acme';
+    delete env.GITHUB_TOKEN;
+    try {
+      const {error} = await run(FeaturesEdit, [
+        '--source',
+        RELEASED_FEATURE_SOURCE,
+        '--name',
+        'release_please',
+        'my-component',
+      ]);
+
+      expect(error?.message).toContain('GITHUB_TOKEN is required');
+    } finally {
+      gh.mockReset();
+      if (org === undefined) delete env.FSCRT_ORG;
+      else env.FSCRT_ORG = org;
+      if (token === undefined) delete env.GITHUB_TOKEN;
+      else env.GITHUB_TOKEN = token;
+    }
+  });
+
+  it('reads the COMPONENT positional after a pinned-only boolean arg flag', async () => {
+    const {error} = await run(FeaturesEdit, [
+      '--args.pinned_only',
+      'my-component',
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('--org or FSCRT_ORG is required');
+  });
+
+  it('reads the file target after a pinned-only boolean arg flag', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--args.pinned_only',
+      '--file',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '1.8.1',
+        args: {pinned_only: true},
+      },
+    ]);
+  });
+
+  it('reads a multiple args flag greedily, the way oclif does', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_ARRAY_ARGS,
+      '--name',
+      'feature_a',
+      '--args.tags',
+      'alpha',
+      'beta',
+      ...FEATURE_SCHEMA_FLAGS,
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {name: 'feature_a', version: '1.1.0', args: {tags: ['alpha', 'beta']}},
+    ]);
+  });
+
+  it('reads an explicit --file target whatever the args flag type is', async () => {
+    // `setting` is a boolean in the index's 2.0.0 schema and a string in 1.8.1:
+    // the pre-parse counts `hello` as the COMPONENT before the pin is known.
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--args.setting',
+      'hello',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        version: '1.8.1',
+        args: {pinned_only: true, setting: 'hello'},
+      },
+    ]);
+  });
+
+  it('refuses to edit the claim preloaded for another target', async () => {
+    // `pinned_only` is a boolean in the pinned 1.8.1 schema, so oclif reads
+    // `value` as the COMPONENT; the pre-parse only knows 2.0.0, where the flag
+    // is undeclared, and reads `value` as its value.
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--args.pinned_only',
+      'value',
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(stdout).toBe('');
+    expect(error?.message).toContain('--version');
+  });
+
+  it('reads a COMPONENT positional that starts with a short flag letter', async () => {
+    const {error} = await run(FeaturesEdit, [
+      'offline',
+      '--name',
+      'release_please',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('--org or FSCRT_ORG is required');
+  });
+
+  it('falls back to the current version when the claim pins a ref', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_REF_PIN,
+      '--name',
+      'release_please',
+      '--args.current_only',
+      'x',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {name: 'release_please', ref: 'main', args: {current_only: 'x'}},
+    ]);
+  });
+
+  it('resolves the args of --version over the version the claim pins', async () => {
+    const {error} = await run(FeaturesEdit, [
+      '-f',
+      COMPONENT_WITH_PINNED_FEATURE,
+      '--name',
+      'release_please',
+      '--version',
+      '2.0.0',
+      '--no-args.pinned_only',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error?.message).toContain('Nonexistent flag: --no-args.pinned_only');
+  });
+
+  it('resolves a --ref pin against the current version of the Feature index', async () => {
+    const {stdout, error} = await run(FeaturesAdd, [
+      '-f',
+      COMPONENT,
+      '--name',
+      'release_please',
+      '--ref',
+      'main',
+      '--args.current_only',
+      'x',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {name: 'release_please', ref: 'main', args: {current_only: 'x'}},
     ]);
   });
 
@@ -291,6 +651,29 @@ describe('Feature CRUD', () => {
     ]);
 
     expect(error?.message).toContain('Nonexistent flag: --args.enabled');
+  });
+
+  it('lists the index-current args flags for edit help without a claim', async () => {
+    const config = await Config.load({root: ROOT});
+    const command = config.findCommand('features:edit', {must: true});
+    command.flags = FeaturesEdit.flags;
+    command.load = async () => FeaturesEdit;
+    const {stdout, error} = await captureOutput(() =>
+      new CustomHelp(config).showHelp([
+        'features',
+        'edit',
+        '--help',
+        '--name',
+        'release_please',
+        '--source',
+        RELEASED_FEATURE_SOURCE,
+        '--refresh',
+      ]),
+    );
+
+    expect(error).toBeUndefined();
+    expect(stdout).toContain('--args.current_only');
+    expect(stdout).not.toContain('--args.pinned_only');
   });
 
   it('does not retain schema-derived flags between help runs', async () => {

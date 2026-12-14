@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.3.1](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.3.0...fs-forge-cli-v3.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **fs-forge-cli:** raise the telemetry timeout from 300ms to 1s ([#355](https://github.com/firestartr-pro/firestartr/issues/355)) ([e96c6a0](https://github.com/firestartr-pro/firestartr/commit/e96c6a03ac861d0bda8d603ed8657e0221b3baee))
+
+## [3.3.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.2.0...fs-forge-cli-v3.3.0) (2026-12-11)
+
+
+### Features
+
+* **fs-forge-cli:** add apply -f for hand-written claim files ([#314](https://github.com/firestartr-pro/firestartr/issues/314)) ([c53c079](https://github.com/firestartr-pro/firestartr/commit/c53c0791ff59d27e49fe86c8d8d28ca3116d693d))
+* **fs-forge-cli:** add hydrate command to dispatch a kind's hydrate workflow ([#310](https://github.com/firestartr-pro/firestartr/issues/310)) ([12f536a](https://github.com/firestartr-pro/firestartr/commit/12f536a0264144093fc0ffbfdf5e76b5ce4c3e6b))
+* **fs-forge-cli:** send anonymous run telemetry over OTLP/HTTP ([#342](https://github.com/firestartr-pro/firestartr/issues/342)) ([b1bc4f0](https://github.com/firestartr-pro/firestartr/commit/b1bc4f0065d2d88d5e90dc308f7814e1b07525da))
+
+
+### Bug Fixes
+
+* **fs-forge-cli:** resolve features edit args from the claim's pinned version ([#345](https://github.com/firestartr-pro/firestartr/issues/345)) ([22b1d2a](https://github.com/firestartr-pro/firestartr/commit/22b1d2afc75f42c775b5dbada0d072ff8ac5486d))
+* **fs-forge-cli:** resolve the pinned Feature schema and key its cache by version ([#294](https://github.com/firestartr-pro/firestartr/issues/294)) ([6b3c6d8](https://github.com/firestartr-pro/firestartr/commit/6b3c6d8cea822e84ae2c195e32008eb8d414a47f))
+
 ## [3.2.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.1.0...fs-forge-cli-v3.2.0) (2026-12-04)
 
 

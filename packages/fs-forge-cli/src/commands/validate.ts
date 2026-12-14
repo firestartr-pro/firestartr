@@ -1,15 +1,11 @@
 import { Command, Flags } from '@oclif/core';
-import { readFile } from 'fs/promises';
-import { existsSync } from 'fs';
 import { claimSchemasDir } from '../schema/claimSchemas.js';
 import { createClaimValidator } from '../utils/ajvValidation.js';
-import { getFeatureReferences } from '../utils/features.js';
 import {
-  resolveFeatureSchema,
-  validateFeatureArgs,
-} from '../utils/featureSchema.js';
+  readClaimFile,
+  validateClaimDocument,
+} from '../utils/claimFileValidation.js';
 import { DEFAULT_FEATURE_SOURCE } from '../utils/featureSource.js';
-import YAML from 'yaml';
 
 export default class Validate extends Command {
   static description = 'Validate a YAML claim file against its schema';
@@ -53,89 +49,25 @@ export default class Validate extends Command {
 
     for (const filePath of files) {
       try {
-        if (!existsSync(filePath)) {
+        const read = await readClaimFile(filePath);
+        if ('errors' in read) {
           results.push({
             file: filePath,
             kind: null,
             valid: false,
-            errors: [`File not found: ${filePath}`],
+            errors: read.errors,
           });
           continue;
         }
 
-        const content = await readFile(filePath, 'utf8');
-        let claim: Record<string, unknown>;
-
-        try {
-          claim = YAML.parse(content) as Record<string, unknown>;
-        } catch (parseErr) {
-          results.push({
-            file: filePath,
-            kind: null,
-            valid: false,
-            errors: [`Invalid YAML: ${(parseErr as Error).message}`],
-          });
-          continue;
-        }
-
-        if (!claim || typeof claim !== 'object' || Array.isArray(claim)) {
-          results.push({
-            file: filePath,
-            kind: null,
-            valid: false,
-            errors: ['File does not contain a valid YAML object'],
-          });
-          continue;
-        }
-
-        const kind = (claim.kind as string | undefined) ?? null;
-        if (!kind) {
-          results.push({
-            file: filePath,
-            kind: null,
-            valid: false,
-            errors: ['Claim is missing the required "kind" field'],
-          });
-          continue;
-        }
-
-        const result = await validator.validate(claim, kind);
-        const errors = [...result.errors];
-        if (kind === 'ComponentClaim') {
-          let features: ReturnType<typeof getFeatureReferences> = [];
-          try {
-            features = getFeatureReferences(claim);
-          } catch (error) {
-            errors.push(error instanceof Error ? error.message : String(error));
-          }
-          for (const feature of features) {
-            try {
-              const schema = await resolveFeatureSchema(
-                flags.source,
-                feature.name,
-                { version: feature.version, refresh: flags.refresh },
-              );
-              const featureResult = validateFeatureArgs(
-                schema,
-                feature.args ?? {},
-              );
-              errors.push(
-                ...featureResult.errors.map(
-                  (error) => `Feature ${feature.name}: ${error}`,
-                ),
-              );
-            } catch (error) {
-              errors.push(
-                `Feature ${feature.name}: ${
-                  error instanceof Error ? error.message : String(error)
-                }`,
-              );
-            }
-          }
-        }
+        const errors = await validateClaimDocument(read.claim, read.kind, {
+          validator,
+          source: flags.source,
+          refresh: flags.refresh,
+        });
         results.push({
           file: filePath,
-          kind,
+          kind: read.kind,
           valid: errors.length === 0,
           errors,
         });
