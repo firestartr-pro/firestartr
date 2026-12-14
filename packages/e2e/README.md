@@ -142,9 +142,10 @@ new CR. When a test deletes a CR and applies the same name again:
 - do not force-remove finalizers right before re-applying the same name.
 
 `forceFinalizers: true` stays fine for teardown, where the name is not reused
-afterwards. `destroyFixtureResources(...)` still forces finalizers in
-`beforeAll`; on a dirty cluster that leftover cleanup followed by a create of
-the same name is the one path still exposed.
+afterwards. `destroyFixtureResources(...)` forces finalizers, so a suite that
+calls `ensureDefaultGroup` passes `keepDefaultGroup: true` to its `beforeAll`
+pre-clean: the default group is then left to `ensureDefaultGroup`, which
+reuses it or deletes it gracefully before recreating it.
 
 ## Patching and renaming claims
 

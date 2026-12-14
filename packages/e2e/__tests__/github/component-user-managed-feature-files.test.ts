@@ -295,6 +295,7 @@ describe('Component user-managed feature files E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'component-user-managed-files',
       strict: true,
+      keepDefaultGroup: true,
     });
 
     const defaultGroup = await ensureDefaultGroup(client);

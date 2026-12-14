@@ -155,12 +155,14 @@ async function pinDefaultGroupContext(
   ]);
 }
 
+export function getDefaultGroupName(prefix: string): string {
+  return createNameBuilder(prefix).build(DEFAULT_GROUP_SUFFIX);
+}
+
 export async function ensureDefaultGroup(
   client: E2EApi,
 ): Promise<DefaultGroup> {
-  const name = createNameBuilder(client.getPrefix()).build(
-    DEFAULT_GROUP_SUFFIX,
-  );
+  const name = getDefaultGroupName(client.getPrefix());
 
   const reusable = await findReusableDefaultGroup(client, name);
 
