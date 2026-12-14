@@ -99,7 +99,15 @@ describe('Claim Render Local Org Settings E2E', () => {
       // Since 2026-12-04 GitHub rejects (422) a billing_email that is not a
       // verified billing contact, so the fixture placeholder cannot be sent.
       // Re-sending the address the org already has is accepted.
-      const { billingEmail } = await getOrgSettingsWithRetryableErrors(client);
+      const { billingEmail } = await pollUntil(
+        () => getOrgSettingsWithRetryableErrors(client),
+        {
+          timeoutMs: WAIT_FOR_CR_TIMEOUT_SECONDS * 1000,
+          intervalMs: ORG_SETTINGS_READ_BACK_INTERVAL_MS,
+          isDone: () => true,
+          shouldRetryError: isRetryableError,
+        },
+      );
       if (!billingEmail) {
         throw new Error(
           'Cannot read the org billing_email; the claim needs the address the org already has (see issue #364)',
