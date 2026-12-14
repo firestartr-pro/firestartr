@@ -105,8 +105,8 @@ async function findReusableDefaultGroup(
  * operator removes the finalizer as part of that work item, so once the CR is
  * gone no deletion work is left pending for that name. Force-removing the
  * finalizer would leave the queued deletion behind, and it would then run
- * against whatever CR takes the name. Force is only a last resort for a CR the
- * operator cannot delete.
+ * against whatever CR takes the name. If the operator cannot finish the
+ * deletion, this throws instead of recreating the group.
  */
 async function cleanupExistingDefaultGroup(
   client: E2EApi,
@@ -126,17 +126,13 @@ async function cleanupExistingDefaultGroup(
       forceFinalizers: false,
     });
   } catch (err) {
-    common.logger.warn(
-      `[e2e-default-group] graceful deletion of '${name}' did not finish, forcing the finalizers: ${
+    // Forcing the finalizers would leave the queued deletion behind and it
+    // would run against the CR recreated under the same name (#330).
+    throw new Error(
+      `Graceful deletion of default group '${name}' did not finish; aborting recreation: ${
         err instanceof Error ? err.message : String(err)
       }`,
     );
-
-    await client.k8s.deleteCustomResourcesByAnnotation({
-      ...deleteOptions,
-      timeout: WAIT_FOR_CR_TIMEOUT_SECONDS,
-      forceFinalizers: true,
-    });
   }
 
   await destroyOrgResources(client, [name]);

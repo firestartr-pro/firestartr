@@ -227,22 +227,18 @@ describe('ensureDefaultGroup', () => {
     expect(mocks.renderLocally).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to forcing the finalizers when the graceful deletion fails', async () => {
+  it('aborts without recreating when the graceful deletion fails', async () => {
     const mocks = buildClient(crPath);
-    mocks.deleteCustomResourcesByAnnotation
-      .mockRejectedValueOnce(new Error('timed out waiting for deletion'))
-      .mockResolvedValueOnce(1);
-
-    await ensureDefaultGroup(mocks.client);
-
-    expect(mocks.deleteCustomResourcesByAnnotation).toHaveBeenCalledTimes(2);
-    expect(mocks.deleteCustomResourcesByAnnotation).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        forceFinalizers: true,
-        timeout: WAIT_FOR_CR_TIMEOUT_SECONDS,
-      }),
+    mocks.deleteCustomResourcesByAnnotation.mockRejectedValueOnce(
+      new Error('timed out waiting for deletion'),
     );
-    expect(mocks.renderLocally).toHaveBeenCalledTimes(1);
+
+    await expect(ensureDefaultGroup(mocks.client)).rejects.toThrow(
+      /aborting recreation/,
+    );
+
+    expect(mocks.deleteCustomResourcesByAnnotation).toHaveBeenCalledTimes(1);
+    expect(mocks.renderLocally).not.toHaveBeenCalled();
+    expect(mocks.applyCr).not.toHaveBeenCalled();
   });
 });
