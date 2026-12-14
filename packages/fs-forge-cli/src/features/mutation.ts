@@ -153,6 +153,8 @@ export interface FeatureMutationRequest extends AuditTrailOptions {
   json: boolean;
   feature?: FeatureReference;
   featureSchema?: Record<string, unknown>;
+  /** A target the caller already loaded, to avoid loading the claim twice. */
+  target?: ComponentTarget;
 }
 
 export interface FeatureMutationResult {
@@ -200,12 +202,14 @@ export async function runFeatureMutation(
   request: FeatureMutationRequest,
   deps: { repo?: ClaimsRepo; schemasDir: string },
 ): Promise<FeatureMutationResult> {
-  const target = await loadComponentTarget({
-    component: request.component,
-    file: request.file,
-    org: request.org,
-    repo: deps.repo,
-  });
+  const target =
+    request.target ??
+    (await loadComponentTarget({
+      component: request.component,
+      file: request.file,
+      org: request.org,
+      repo: deps.repo,
+    }));
 
   const featureName = request.feature?.name;
   let claim: Record<string, unknown>;

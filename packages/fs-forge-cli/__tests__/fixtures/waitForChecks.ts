@@ -133,12 +133,52 @@ export function expectAuditWetCheckOutcome(
 type CommandClass = typeof Command &
   (new (argv: string[], config: Config) => Command);
 
+// Node renders a process warning as `(node:<pid>) [<code>] Name: message`,
+// followed by its detail, its stack under --trace-warnings, and a
+// `(Use \`node --trace-warnings ...\`)` hint. Warnings are written to
+// process.stderr on a later tick, so one can land inside a capture window.
+const NODE_WARNING_START = /^\(node:\d+\) /;
+const NODE_WARNING_CONTINUATION = /^(?:\s|\(Use `)/;
+
+/** Split the Node process warnings that landed in a captured stderr stream. */
+export function splitNodeWarnings(captured: string): {
+  stderr: string;
+  warnings: string[];
+} {
+  const lines = captured.split('\n');
+  const kept: string[] = [];
+  const warnings: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!NODE_WARNING_START.test(lines[index])) {
+      kept.push(lines[index]);
+      continue;
+    }
+    const warning: string[] = [];
+    do {
+      warning.push(lines[index]);
+      index += 1;
+    } while (
+      index < lines.length &&
+      NODE_WARNING_CONTINUATION.test(lines[index])
+    );
+    index -= 1;
+    warnings.push(`${warning.join('\n')}\n`);
+  }
+  return { stderr: kept.join('\n'), warnings };
+}
+
 export async function runCommand(command: CommandClass, argv: string[]) {
   const previousExitCode = process.exitCode;
+  const warnings: string[] = [];
   process.exitCode = undefined;
   try {
-    return await captureOutput(() => command.run(argv, { root: ROOT }));
+    const output = await captureOutput(() => command.run(argv, { root: ROOT }));
+    const split = splitNodeWarnings(output.stderr);
+    warnings.push(...split.warnings);
+    return { ...output, stderr: split.stderr };
   } finally {
     process.exitCode = previousExitCode;
+    // Warnings are rare and must stay visible, so reprint the ones removed.
+    for (const warning of warnings) process.stderr.write(warning);
   }
 }

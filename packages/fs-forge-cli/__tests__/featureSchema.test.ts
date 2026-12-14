@@ -46,6 +46,10 @@ describe('resolveFeatureSchema', () => {
         type: 'boolean',
         description: 'Arg only release_please 1.8.1 accepts',
       },
+      setting: {
+        type: 'string',
+        description: 'Arg whose type changed in release_please 2.0.0',
+      },
     });
   });
 
