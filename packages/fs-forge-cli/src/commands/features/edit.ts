@@ -82,10 +82,10 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
    * schema the pinned version or ref names: `validate` already resolves the
    * claim that way.
    */
-  protected async claimFeaturePin(
+  protected claimFeaturePin = async (
     feature: string,
     target: FeatureTargetArgv,
-  ): Promise<FeaturePin> {
+  ): Promise<FeaturePin> => {
     this.preloadedTarget = {
       ...target,
       // `--org` defaults to the same resolution (see `ORG_FLAG`), which the
@@ -97,7 +97,7 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
       (reference) => reference.name === feature,
     );
     return { version: pinned?.version, ref: pinned?.ref };
-  }
+  };
 
   /**
    * An edit without `--version` reads its `args.*` flags from the claim the

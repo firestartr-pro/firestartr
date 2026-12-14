@@ -79,20 +79,19 @@ export abstract class FeatureSchemaCommand extends Command {
 
   /**
    * The pin the target claim already stores, used when the argv pins none. Only
-   * a command that edits a stored reference can know it.
+   * a command that edits a stored reference can know it, so a command that does
+   * not override this asks for no claim pin at all.
    */
-  protected async claimFeaturePin(
-    _feature: string,
-    _target: FeatureTargetArgv,
-  ): Promise<FeaturePin> {
-    return {};
-  }
+  declare protected claimFeaturePin?: (
+    feature: string,
+    target: FeatureTargetArgv,
+  ) => Promise<FeaturePin>;
 
   protected async init(): Promise<void> {
     await super.init();
     const resolved = await resolveFeatureArgs(this.argv, {
       flags: this.ctor.flags,
-      claimPin: (feature, target) => this.claimFeaturePin(feature, target),
+      claimPin: this.claimFeaturePin?.bind(this),
     });
     if (!resolved) return;
     this.featureSchema = resolved.schema;
