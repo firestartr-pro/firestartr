@@ -48,6 +48,7 @@ describe('Feature CR git traceability annotations E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'feature-cr-traceability',
       strict: true,
+      keepDefaultGroup: true,
     });
 
     const defaultGroup = await ensureDefaultGroup(client);
