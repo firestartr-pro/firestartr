@@ -70,7 +70,10 @@ async function logTfResultsForCr(
   }
 }
 
-function hasDesiredStatus(resource: K8sResource, status: string): boolean {
+export function hasDesiredStatus(
+  resource: K8sResource,
+  status: string,
+): boolean {
   const conditions = resource.status?.conditions;
   if (Array.isArray(conditions)) {
     const match = conditions.find(
