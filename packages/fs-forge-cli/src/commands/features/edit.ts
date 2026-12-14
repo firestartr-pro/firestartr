@@ -82,7 +82,7 @@ export default class FeaturesEdit extends FeatureSchemaCommand {
    * schema the pinned version or ref names: `validate` already resolves the
    * claim that way.
    */
-  protected async pinnedFeaturePin(
+  protected async claimFeaturePin(
     feature: string,
     target: FeatureTargetArgv,
   ): Promise<FeaturePin> {

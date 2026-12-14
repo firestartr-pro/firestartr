@@ -222,7 +222,7 @@ export interface FeatureArgsOptions {
    * The pin the target claim stores, asked only when the argv pins none. It gets
    * the target read from the argv, since the pin needs that claim.
    */
-  pinnedPin?: (
+  claimPin?: (
     feature: string,
     target: FeatureTargetArgv,
   ) => Promise<FeaturePin>;
@@ -232,7 +232,7 @@ export interface FeatureArgsOptions {
  * Resolves the schema-derived `args.*` flags for `--name <feature>`.
  *
  * `--version` or a release-tag `--ref` decides the version. Without an argv
- * pin, a command that passes no `pinnedPin` reads the index's current version:
+ * pin, a command that passes no `claimPin` reads the index's current version:
  * only `features edit` knows the pin the claim stores.
  */
 export async function resolveFeatureArgs(
@@ -254,13 +254,13 @@ export async function resolveFeatureArgs(
     version: rawFlag(argv, 'version'),
     ref: rawFlag(argv, 'ref'),
   };
-  if (pin.version === undefined && pin.ref === undefined && options.pinnedPin) {
+  if (pin.version === undefined && pin.ref === undefined && options.claimPin) {
     // The index's current schema is the only thing that says which `args.*`
     // tokens take a value, so resolve it before asking for the pin: the pin
     // lives in the claim the argv names.
     const current = await resolveFeatureSchema(source, name, { refresh });
     const argSpecs = featureArgSpecs(current);
-    pin = await options.pinnedPin(
+    pin = await options.claimPin(
       name,
       featureTarget(argv, { argSpecs, flags: options.flags ?? {} }),
     );
