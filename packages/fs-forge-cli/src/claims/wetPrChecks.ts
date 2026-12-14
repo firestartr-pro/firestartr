@@ -1,11 +1,11 @@
-import { watchCheckRuns } from './checkRuns.js';
+import { isSettledAfterMerge, watchCheckRuns } from './checkRuns.js';
 import { findCrOnMainBranch } from './stateRepo.js';
 import { findWetPr } from './wetPr.js';
 
 import type { AggregatedCheckResult, CheckRunResult } from './checkRuns.js';
 import type { LastStatePrRedirect } from './wetPr.js';
 
-import type { GitHubApi, RepoRef } from '../github/api.js';
+import type { CheckRunSummary, GitHubApi, RepoRef } from '../github/api.js';
 
 const PASSING_CONCLUSIONS = new Set(['success', 'skipped', 'neutral']);
 
@@ -56,6 +56,27 @@ export function describeWetPrFailure(
   return `Wet PR checks failed: ${conclusion} (${checks ? `${pr}, ${checks}` : pr})`;
 }
 
+function progressLine(
+  label: string,
+  merged: boolean,
+  checkRuns: CheckRunSummary[],
+  timedOut: boolean,
+): string {
+  const pending = checkRuns.filter((cr) => cr.status !== 'completed');
+  const names = pending.map((cr) => cr.name).join(', ');
+  if (timedOut && merged) {
+    return (
+      `${label} is merged but its apply is not confirmed: ` +
+      `${pending.length} check run(s) did not finish in time (${names})\n`
+    );
+  }
+  return (
+    `Waiting on ${label} (${merged ? 'merged' : 'open'}): ` +
+    `${checkRuns.length - pending.length}/${checkRuns.length} check runs done` +
+    `${names ? `, pending: ${names}` : ''}\n`
+  );
+}
+
 /**
  * Post-provision step shared by the claim mutations and the Feature mutations:
  * locate the wet (state repo) PR for the claim and watch its check runs until
@@ -104,22 +125,30 @@ export async function watchWetPrChecks(
   for (const target of targets.values()) {
     diagnostic(`Watching wet PR ${target.repo}#${target.number}...\n`);
     const watchRepoName = target.repo.split('/')[1];
+    const targetRef = { owner: target.owner, repo: watchRepoName };
+    const label = `${target.repo}#${target.number}`;
     const remainingMs =
       deadline !== undefined ? Math.max(0, deadline - now()) : undefined;
-    const result = await watchCheckRuns(
-      api,
-      { owner: target.owner, repo: watchRepoName },
-      target.number,
-      {
-        waitForRegistration: true,
-        ...(remainingMs !== undefined ? { timeoutMs: remainingMs } : {}),
-        ...(watch.pollIntervalMs !== undefined
-          ? { pollIntervalMs: watch.pollIntervalMs }
-          : {}),
-        ...(watch.now ? { now: watch.now } : {}),
-        ...(watch.sleep ? { sleep: watch.sleep } : {}),
+    // The provision workflow stops once it merges the wet PR; the operator
+    // reconciles afterwards. A merged PR whose completed runs already give a
+    // verdict is judged by those runs alone; without one it times out.
+    let merged = false;
+    const result = await watchCheckRuns(api, targetRef, target.number, {
+      waitForRegistration: true,
+      ...(remainingMs !== undefined ? { timeoutMs: remainingMs } : {}),
+      ...(watch.pollIntervalMs !== undefined
+        ? { pollIntervalMs: watch.pollIntervalMs }
+        : {}),
+      ...(watch.now ? { now: watch.now } : {}),
+      ...(watch.sleep ? { sleep: watch.sleep } : {}),
+      onPoll: async (checkRuns, timedOut) => {
+        if (!merged) {
+          merged = (await api.getPullRequest(targetRef, target.number)).merged;
+        }
+        diagnostic(progressLine(label, merged, checkRuns, timedOut));
       },
-    );
+      settleWhen: (checkRuns) => merged && isSettledAfterMerge(checkRuns),
+    });
     if (result.overallConclusion === 'timeout') {
       throw new WetPrTimeoutError(
         `Wet PR checks failed: ${result.overallConclusion}`,
