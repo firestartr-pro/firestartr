@@ -476,6 +476,7 @@ export interface GhOrgSecret {
 
 // Subset of GitHub organization settings that e2e assertions read back.
 export interface GhOrgSettings {
+  billingEmail: string | null;
   description: string | null;
   company: string | null;
   hasOrganizationProjects: boolean | null;

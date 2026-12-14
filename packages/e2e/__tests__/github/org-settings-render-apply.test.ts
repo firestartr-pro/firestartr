@@ -96,10 +96,25 @@ describe('Claim Render Local Org Settings E2E', () => {
       // value, not a coincidental pre-existing one.
       const description = `E2E org settings ${client.getPrefix()} ${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-      // org and provider name are auto-patched from the claim taxonomy; only the
-      // sentinel description needs an explicit patch.
+      // Since 2026-12-04 GitHub rejects (422) a billing_email that is not a
+      // verified billing contact, so the fixture placeholder cannot be sent.
+      // Re-sending the address the org already has is accepted.
+      const { billingEmail } = await getOrgSettingsWithRetryableErrors(client);
+      if (!billingEmail) {
+        throw new Error(
+          'Cannot read the org billing_email; the claim needs the address the org already has (see issue #364)',
+        );
+      }
+
+      // org and provider name are auto-patched from the claim taxonomy; the
+      // billing email and the sentinel description need explicit patches.
       const rendered = await client.claims.renderLocally(ORG_SETTINGS_FIXTURE, {
         patches: [
+          {
+            op: 'replace',
+            path: '/providers/github/billing_email',
+            value: billingEmail,
+          },
           {
             op: 'replace',
             path: '/providers/github/description',
