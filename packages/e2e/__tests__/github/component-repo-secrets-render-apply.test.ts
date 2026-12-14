@@ -178,6 +178,7 @@ describe('Claim Render Local Component Repository Secrets E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'component-repo-secrets',
       strict: true,
+      keepDefaultGroup: true,
     });
   }, LOCAL_RENDER_APPLY_TEST_TIMEOUT_MS);
 

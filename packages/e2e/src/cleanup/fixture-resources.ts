@@ -9,6 +9,7 @@ import {
   getRelatedCrKindsForClaimKind,
   isOrgResourceClaimKind,
 } from '../claim-taxonomy';
+import { getDefaultGroupName } from '../default-group';
 import { DELETE_TIMEOUT_SECONDS } from './constants';
 import { CleanupRunner } from './runner';
 import { resolveFixtureMetadata } from './fixture-metadata';
@@ -138,7 +139,11 @@ export async function destroyFixtureResources(
   fixtures: FixtureResourceInput[],
   options: DestroyFixtureResourcesOptions = {},
 ): Promise<void> {
-  const resolvedFixtures = resolveFixtureResources(prefix, fixtures);
+  const defaultGroupName = getDefaultGroupName(prefix);
+  const resolvedFixtures = resolveFixtureResources(prefix, fixtures).filter(
+    ({ claimName }) =>
+      !options.keepDefaultGroup || claimName !== defaultGroupName,
+  );
   const resolvedMetadata = await resolveFixtureMetadata(
     client,
     resolvedFixtures,

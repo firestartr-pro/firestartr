@@ -27,6 +27,14 @@ export interface DestroyFixtureResourcesOptions extends DestroyOrgResourcesOptio
 
   // Prefix used in cleanup logs. Default is "e2e-fixture-cleanup".
   logPrefix?: string;
+
+  // Leave the suite's default group (CR and GitHub team) to
+  // ensureDefaultGroup, which reuses it when healthy and otherwise lets the
+  // operator delete it before recreating the same name. Set it on the
+  // beforeAll pre-clean of suites that call ensureDefaultGroup: force-deleting
+  // the group there would leave its deletion queued in the operator while the
+  // test applies the same name again (#330). Default is false.
+  keepDefaultGroup?: boolean;
 }
 
 export interface FixtureResource {

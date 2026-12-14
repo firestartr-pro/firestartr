@@ -130,7 +130,9 @@ export function createClaimsApi(state: E2EState): ClaimsApi {
   return {
     async restartContext(): Promise<void> {
       if (!state.context) {
-        throw new Error('Cannot restart context before it is created');
+        // Nothing has been rendered yet, so there is no context to reset and
+        // the next render starts from the fixtures anyway.
+        return;
       }
 
       state.context = await state.context.restart();

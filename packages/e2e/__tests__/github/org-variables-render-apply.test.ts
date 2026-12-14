@@ -7,8 +7,9 @@
  *
  * Runs in regular parallel batch (`org-variables-render-apply` suite).
  *
- * Setup: destroys stale fixture CRs and deletes any leftover ref variable
- * from a crashed run.
+ * Setup: destroys stale fixture CRs (except the default group, which
+ * ensureDefaultGroup reuses or recreates) and deletes any leftover ref
+ * variable from a crashed run.
  *
  * Test 1 (all, selected and adopted variables):
  * 1. Render component-a and disable admin enforcement on its repository (the
@@ -280,6 +281,7 @@ describe('Claim Render Local Org Variables E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'org-variables-render-apply',
       strict: true,
+      keepDefaultGroup: true,
     });
 
     // Org variables are not tied to a repository, so a leftover from a
