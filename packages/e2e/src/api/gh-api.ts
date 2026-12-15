@@ -412,6 +412,7 @@ export function createGhApi(state: E2EState): GhApi {
       const info = (await github.org.getOrgInfo(state.org)) as RawOrgSettings;
 
       return {
+        billingEmail: asStringOrNull(info.billing_email),
         description: asStringOrNull(info.description),
         company: asStringOrNull(info.company),
         hasOrganizationProjects: asBoolOrNull(info.has_organization_projects),

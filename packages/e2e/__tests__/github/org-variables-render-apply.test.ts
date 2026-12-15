@@ -17,7 +17,9 @@
  * 2. Apply component-a's CRs; expect its repository to exist.
  * 3. Render orgsettings-vars-a with this run's names for the `all` and
  *    `selected` variables; the selected one is bound to component-a.
- * 4. Apply every CR the claim renders.
+ * 4. Apply only the variable-section CR. The claim also renders the org
+ *    settings singleton, which this suite leaves alone: GitHub rejects its
+ *    placeholder billing email, and only `org-settings-render-apply` owns it.
  * 5. Wait for the `all` variable; expect visibility `all`.
  * 6. Wait for the `selected` variable; expect visibility `selected` and the
  *    selected repository org/component-a.
@@ -29,7 +31,7 @@
  *     outside the claim.
  * 11. Render orgsettings-vars-a declaring that name with
  *     `adopted-by-firestartr`.
- * 12. Apply every CR the claim renders; the variable is adopted.
+ * 12. Apply the variable-section CR; the variable is adopted.
  * 13. Dispatch the workflow: the adopted variable must hold
  *     `adopted-by-firestartr`, so the CR value wins.
  * 14. Delete the variable-section CR; poll until all three variables are
@@ -376,10 +378,13 @@ describe('Claim Render Local Org Variables E2E', () => {
         },
       );
 
-      console.log(
-        `[test] STEP 4: apply org variable section CRs (${renderedVars.crPaths.length} CRs)`,
+      const initialSectionCrPath = await pickRenderedCr(
+        renderedVars.crPaths,
+        'FirestartrGithubOrganizationVariableSection',
       );
-      await applyAndWaitCrPaths(client, renderedVars.crPaths);
+
+      console.log('[test] STEP 4: apply org variable section CR');
+      await applyAndWaitCrPaths(client, [initialSectionCrPath]);
 
       // Scenario 1: variable with 'all' visibility.
       console.log(`[test] STEP 5: wait for org variable '${allVariableName}'`);
@@ -479,10 +484,8 @@ describe('Claim Render Local Org Variables E2E', () => {
         'FirestartrGithubOrganizationVariableSection',
       );
 
-      console.log(
-        `[test] STEP 12: apply CRs with adoption (${renderedVarsWithAdoption.crPaths.length} CRs)`,
-      );
-      await applyAndWaitCrPaths(client, renderedVarsWithAdoption.crPaths);
+      console.log('[test] STEP 12: apply variable-section CR with adoption');
+      await applyAndWaitCrPaths(client, [variableSectionCrPath]);
 
       console.log('[test] STEP 13: verify adopted variable value via workflow');
       await verifyValueViaWorkflow(verification, {
