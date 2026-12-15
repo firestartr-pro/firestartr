@@ -11,7 +11,7 @@ import { getOperatorEnvSnapshot } from './operator-env';
 import log from './logger';
 import { outputsSecretName } from './resolver';
 import { getConnection as getCtlConnection } from './connection';
-import { withApiReadSlot } from './utils/api-read-limiter';
+import { apiFetch, withK8sApi } from './utils/api-call';
 import { assertWriteAllowed } from './plan-mode/write-gateway';
 
 const MAX_CHARS_OUPUT_PLAN = 20000;
@@ -50,7 +50,7 @@ async function fetchItemByItemPathResponse(
 
   log.silly(`Sending request ${url}`);
 
-  return await fetch(url, { method: 'get', headers: opts.headers });
+  return await apiFetch(url, { method: 'GET', headers: opts.headers });
 }
 
 export async function getItemByItemPath(
@@ -58,33 +58,27 @@ export async function getItemByItemPath(
   apiGroup: string = common.types.controller.FirestartrApiGroup,
   apiVersion = 'v1',
 ) {
-  return await withApiReadSlot(async () => {
-    try {
-      const r = await fetchItemByItemPathResponse(
-        itemPath,
-        apiGroup,
-        apiVersion,
+  try {
+    const r = await fetchItemByItemPathResponse(itemPath, apiGroup, apiVersion);
+
+    if (!r.ok) {
+      const err = new Error(
+        `Error on getItemByItemPath: ${itemPath}: ${r.statusText}`,
       );
 
-      if (!r.ok) {
-        const err = new Error(
-          `Error on getItemByItemPath: ${itemPath}: ${r.statusText}`,
-        );
+      log.warn(`Error on getItemByItemPath: ${itemPath}: ${r.statusText}`);
 
-        log.warn(`Error on getItemByItemPath: ${itemPath}: ${r.statusText}`);
-
-        throw err;
-      }
-
-      return await r.json();
-    } catch (e: any) {
-      log.warn(
-        `Error on getItemByItemPath: ${e instanceof Error ? e.stack || e.message : JSON.stringify(e)}`,
-      );
-
-      throw e;
+      throw err;
     }
-  });
+
+    return await r.json();
+  } catch (e: any) {
+    log.warn(
+      `Error on getItemByItemPath: ${e instanceof Error ? e.stack || e.message : JSON.stringify(e)}`,
+    );
+
+    throw e;
+  }
 }
 
 /**
@@ -98,42 +92,36 @@ export async function getItemByItemPathOrNull(
   apiGroup: string = common.types.controller.FirestartrApiGroup,
   apiVersion = 'v1',
 ): Promise<any | null> {
-  return await withApiReadSlot(async () => {
-    try {
-      const r = await fetchItemByItemPathResponse(
-        itemPath,
-        apiGroup,
-        apiVersion,
+  try {
+    const r = await fetchItemByItemPathResponse(itemPath, apiGroup, apiVersion);
+
+    if (r.status === 404 || r.status === 409) {
+      log.debug(
+        `Item at '${itemPath}' returned ${r.status} (expected), returning null.`,
       );
-
-      if (r.status === 404 || r.status === 409) {
-        log.debug(
-          `Item at '${itemPath}' returned ${r.status} (expected), returning null.`,
-        );
-        return null;
-      }
-
-      if (!r.ok) {
-        const err = new Error(
-          `Error on getItemByItemPathOrNull: ${itemPath}: ${r.statusText}`,
-        );
-
-        log.warn(
-          `Error on getItemByItemPathOrNull: ${itemPath}: ${r.statusText}`,
-        );
-
-        throw err;
-      }
-
-      return await r.json();
-    } catch (e: any) {
-      log.warn(
-        `Error on getItemByItemPathOrNull: ${e instanceof Error ? e.stack || e.message : JSON.stringify(e)}`,
-      );
-
-      throw e;
+      return null;
     }
-  });
+
+    if (!r.ok) {
+      const err = new Error(
+        `Error on getItemByItemPathOrNull: ${itemPath}: ${r.statusText}`,
+      );
+
+      log.warn(
+        `Error on getItemByItemPathOrNull: ${itemPath}: ${r.statusText}`,
+      );
+
+      throw err;
+    }
+
+    return await r.json();
+  } catch (e: any) {
+    log.warn(
+      `Error on getItemByItemPathOrNull: ${e instanceof Error ? e.stack || e.message : JSON.stringify(e)}`,
+    );
+
+    throw e;
+  }
 }
 
 async function writeManifest(
@@ -150,7 +138,7 @@ async function writeManifest(
 
   opts.headers['Accept'] = 'application/json';
 
-  const r = await fetch(
+  const r = await apiFetch(
     `${getServerUrl(kc)}/${apiSlug}`,
 
     {
@@ -226,7 +214,7 @@ export async function listItems(
   opts: any,
 ): Promise<Array<any>> {
   try {
-    const r = await fetch(
+    const r = await apiFetch(
       `${getServerUrl(kc)}/apis/firestartr.dev/v1/namespaces/${namespace}/${kind}`,
 
       {
@@ -255,6 +243,7 @@ export async function* observeList(
   kc: any,
   opts: any,
 ) {
+  // A watch is one long-lived connection: it must not hold a limiter slot.
   const response: any = await fetch(
     `${getServerUrl(kc)}/apis/firestartr.dev/v1/namespaces/${namespace}/${kind}?watch=1&resourceVersion=${revision}`,
 
@@ -469,7 +458,7 @@ export async function upsertResult(
       },
     };
 
-    const r = await fetch(
+    const r = await apiFetch(
       url,
 
       {
@@ -485,7 +474,7 @@ export async function upsertResult(
       log.debug(`TFResult '${tfResultName}' already exists (409), updating.`);
 
       const existingUrl = `${getServerUrl(kc)}/apis/firestartr.dev/v1/namespaces/${namespace}/tfresults/${tfResultName}`;
-      const getResp = await fetch(existingUrl, { ...opts, method: 'GET' });
+      const getResp = await apiFetch(existingUrl, { ...opts, method: 'GET' });
 
       if (!getResp.ok) {
         throw `TFResult: failed to fetch existing '${tfResultName}': ${getResp.statusText}`;
@@ -545,7 +534,9 @@ export async function deleteSecret(secretName: string, namespace: string) {
   const k8sApi = kc.makeApiClient(client.CoreV1Api);
 
   try {
-    await k8sApi.deleteNamespacedSecret({ name: secretName, namespace });
+    await withK8sApi(`delete secret ${namespace}/${secretName}`, () =>
+      k8sApi.deleteNamespacedSecret({ name: secretName, namespace }),
+    );
   } catch (e: any) {
     if (e && e.code === 404) {
       log.error(
@@ -568,19 +559,29 @@ export async function upsertSecret(namespace: string, secret: any) {
   secret.metadata.name = secret.metadata.name.toLowerCase();
 
   try {
-    await k8sApi.readNamespacedSecret({
-      name: secret.metadata.name,
-      namespace,
-    });
+    await withK8sApi(`read secret ${namespace}/${secret.metadata.name}`, () =>
+      k8sApi.readNamespacedSecret({
+        name: secret.metadata.name,
+        namespace,
+      }),
+    );
 
-    await k8sApi.replaceNamespacedSecret({
-      name: secret.metadata.name,
-      namespace,
-      body: secret,
-    });
+    await withK8sApi(
+      `replace secret ${namespace}/${secret.metadata.name}`,
+      () =>
+        k8sApi.replaceNamespacedSecret({
+          name: secret.metadata.name,
+          namespace,
+          body: secret,
+        }),
+    );
   } catch (e: any) {
     if (e.code === 404 || e.statusCode === 404) {
-      await k8sApi.createNamespacedSecret({ namespace, body: secret });
+      await withK8sApi(
+        `create secret ${namespace}/${secret.metadata.name}`,
+        () => k8sApi.createNamespacedSecret({ namespace, body: secret }),
+        { idempotent: false },
+      );
     } else {
       throw e;
     }
@@ -593,10 +594,14 @@ export async function getSecret(namespace: string, secretName: string) {
   const k8sApi = kc.makeApiClient(client.CoreV1Api);
 
   try {
-    const secret = await k8sApi.readNamespacedSecret({
-      name: secretName,
-      namespace,
-    });
+    const secret = await withK8sApi(
+      `read secret ${namespace}/${secretName}`,
+      () =>
+        k8sApi.readNamespacedSecret({
+          name: secretName,
+          namespace,
+        }),
+    );
 
     return secret;
   } catch (e: any) {
@@ -621,7 +626,7 @@ export async function getTFResult(namespace: string, item: any) {
 
   opts.headers['Accept'] = 'application/json';
 
-  const r = await fetch(
+  const r = await apiFetch(
     `${getServerUrl(kc)}/apis/firestartr.dev/v1/namespaces/${namespace}/tfresults/${item.kind}-${item.metadata.name}`.toLowerCase(),
 
     {
@@ -669,7 +674,7 @@ export async function checkIfRenamed(
 
     const url = `${getServerUrl(kc)}/apis/firestartr.dev/v1/namespaces/${namespace}/${plural}/${item.metadata.name}`;
 
-    const r = await fetch(
+    const r = await apiFetch(
       url,
 
       {
@@ -714,7 +719,7 @@ export async function upsertFinalizer(
 
   for (let attempt = 0; attempt < 5; attempt++) {
     // Fresh GET to get current finalizers and resourceVersion
-    const getResp = await fetch(url, {
+    const getResp = await apiFetch(url, {
       method: 'GET',
       headers: { ...opts.headers, Accept: 'application/json' },
     });
@@ -744,7 +749,7 @@ export async function upsertFinalizer(
       },
     ]);
 
-    const patchResp = await fetch(url, {
+    const patchResp = await apiFetch(url, {
       method: 'PATCH',
       headers: {
         ...opts.headers,
@@ -802,7 +807,7 @@ export async function unsetFinalizer(
 
   for (let attempt = 0; attempt < 5; attempt++) {
     // Fresh GET to get current finalizers and resourceVersion
-    const getResp = await fetch(url, {
+    const getResp = await apiFetch(url, {
       method: 'GET',
       headers: { ...opts.headers, Accept: 'application/json' },
     });
@@ -834,7 +839,7 @@ export async function unsetFinalizer(
       },
     ]);
 
-    const patchResp = await fetch(url, {
+    const patchResp = await apiFetch(url, {
       method: 'PATCH',
       headers: {
         ...opts.headers,
@@ -1134,14 +1139,16 @@ export async function createDryRun(manifest: any, namespace: string) {
 
   if (!plural) throw new Error(`Could not get plural for ${manifest.kind}`);
 
-  await k8sApi.createNamespacedCustomObject({
-    group: 'firestartr.dev',
-    version: 'v1',
-    namespace,
-    plural,
-    body: manifest,
-    dryRun: 'All',
-  });
+  await withK8sApi(`dry-run create ${namespace}/${plural}`, () =>
+    k8sApi.createNamespacedCustomObject({
+      group: 'firestartr.dev',
+      version: 'v1',
+      namespace,
+      plural,
+      body: manifest,
+      dryRun: 'All',
+    }),
+  );
 }
 
 export async function updateDryRun(manifest: any, namespace: string) {
@@ -1155,13 +1162,17 @@ export async function updateDryRun(manifest: any, namespace: string) {
 
   if (!plural) throw new Error(`Could not get plural for ${manifest.kind}`);
 
-  await k8sApi.replaceNamespacedCustomObject({
-    group: 'firestartr.dev',
-    version: 'v1',
-    namespace,
-    plural,
-    name: manifest.metadata.name,
-    body: manifest,
-    dryRun: 'All',
-  });
+  await withK8sApi(
+    `dry-run replace ${namespace}/${plural}/${manifest.metadata.name}`,
+    () =>
+      k8sApi.replaceNamespacedCustomObject({
+        group: 'firestartr.dev',
+        version: 'v1',
+        namespace,
+        plural,
+        name: manifest.metadata.name,
+        body: manifest,
+        dryRun: 'All',
+      }),
+  );
 }

@@ -9,6 +9,7 @@ import common from 'catalog_common';
 import log from './logger';
 
 import { assertWriteAllowed } from './plan-mode/write-gateway';
+import { apiFetch } from './utils/api-call';
 
 export async function getOwnerReferences(item: any): Promise<OwnerReference[]> {
   return item.metadata?.ownerReferences || [];
@@ -107,7 +108,7 @@ export async function writeOwnerReferences(
     value: ownerReferences,
   };
 
-  const r = await fetch(
+  const r = await apiFetch(
     url,
 
     {

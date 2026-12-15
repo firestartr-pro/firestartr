@@ -82,6 +82,7 @@ describe('Claim Render Local Component CODEOWNERS E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'component-codeowners',
       strict: true,
+      keepDefaultGroup: true,
     });
   }, LOCAL_RENDER_APPLY_TEST_TIMEOUT_MS);
 

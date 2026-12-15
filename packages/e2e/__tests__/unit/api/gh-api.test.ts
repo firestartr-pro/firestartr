@@ -202,6 +202,7 @@ describe('createGhApi org webhook helpers', () => {
 
   it('reads organization settings used by e2e assertions', async () => {
     const getOrgInfo = jest.spyOn(github.org, 'getOrgInfo').mockResolvedValue({
+      billing_email: 'billing@org.test',
       description: 'org description',
       company: 'Prefapp',
       has_organization_projects: true,
@@ -210,6 +211,7 @@ describe('createGhApi org webhook helpers', () => {
     const api = createGhApi(createState());
 
     await expect(api.getOrgSettings()).resolves.toEqual({
+      billingEmail: 'billing@org.test',
       description: 'org description',
       company: 'Prefapp',
       hasOrganizationProjects: true,
@@ -219,6 +221,7 @@ describe('createGhApi org webhook helpers', () => {
 
   it('coerces invalid organization settings fields to null', async () => {
     jest.spyOn(github.org, 'getOrgInfo').mockResolvedValue({
+      billing_email: 42,
       description: 123,
       company: false,
       has_organization_projects: 'true',
@@ -227,6 +230,7 @@ describe('createGhApi org webhook helpers', () => {
     const api = createGhApi(createState());
 
     await expect(api.getOrgSettings()).resolves.toEqual({
+      billingEmail: null,
       description: null,
       company: null,
       hasOrganizationProjects: null,

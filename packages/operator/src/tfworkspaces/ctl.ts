@@ -1,6 +1,7 @@
 import { getConnection, getServerUrl } from '../ctl';
 import * as client from '@kubernetes/client-node';
 import common from 'catalog_common';
+import { apiFetch } from '../utils/api-call';
 
 export async function getTFWorkspaceRefs(
   _claimKind: string,
@@ -21,7 +22,7 @@ export async function getTFWorkspaceRefs(
 
   opts.headers['Accept'] = 'application/json';
 
-  const r = await fetch(url, { method: 'get', headers: opts.headers });
+  const r = await apiFetch(url, { method: 'GET', headers: opts.headers });
 
   if (!r.ok) {
     const err = new Error(
