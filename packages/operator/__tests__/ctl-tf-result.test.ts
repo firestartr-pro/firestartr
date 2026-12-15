@@ -39,6 +39,8 @@ function response(ok: boolean, statusText: string, body: any, status = 200) {
     ok,
     status,
     statusText,
+    headers: new Headers(),
+    text: jest.fn(async () => JSON.stringify(body)),
     json: jest.fn(async () => body),
   };
 }
@@ -65,7 +67,10 @@ describe('TFResult ctl compatibility', () => {
       .mockResolvedValueOnce(response(true, 'Created', created, 201))
       .mockResolvedValueOnce(response(true, 'OK', {...created, status: {}}, 200));
 
-    await expect(upsertResult('default', item, 'ok', 0)).resolves.toBe(created);
+    await expect(upsertResult('default', item, 'ok', 0)).resolves.toEqual({
+      ...created,
+      status: {retryCount: 0},
+    });
 
     expect(global.fetch).toHaveBeenCalledTimes(3);
     expect(global.fetch).toHaveBeenLastCalledWith(
@@ -90,7 +95,10 @@ describe('TFResult ctl compatibility', () => {
       .mockResolvedValueOnce(response(true, 'Created', created, 201))
       .mockResolvedValueOnce(response(false, 'Not Found', {}, 404));
 
-    await expect(upsertResult('default', item, 'ok', 0)).resolves.toBe(created);
+    await expect(upsertResult('default', item, 'ok', 0)).resolves.toEqual({
+      ...created,
+      status: {retryCount: 0},
+    });
 
     expect(log.warn).toHaveBeenCalledWith(
       'TFResult status subresource unavailable; keeping result in spec only. TFResult/firestartrgithubgroup-group-a',
