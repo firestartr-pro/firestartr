@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.2](https://github.com/firestartr-pro/firestartr/compare/v3.3.1...v3.3.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* gh_provisioner - pin github-team and github-membership v0.2.1 ([ae3b34e](https://github.com/firestartr-pro/firestartr/commit/ae3b34e3867090d91ab1ac3015bb5c6df9ccc5d8))
+* **gh_provisioner:** pin github-team and github-membership v0.2.1 ([ae3b34e](https://github.com/firestartr-pro/firestartr/commit/ae3b34e3867090d91ab1ac3015bb5c6df9ccc5d8))
+
 ## [3.3.1](https://github.com/firestartr-pro/firestartr/compare/v3.3.0...v3.3.1) (2026-12-15)
 
 
