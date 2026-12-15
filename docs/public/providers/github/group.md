@@ -73,6 +73,10 @@ providers:
 - `github_team_membership.members["<username>"]` with ID `<team-id>:<username>`
   for each emitted member.
 
+Members are created with role `member` and the role is not reconciled
+afterwards: GitHub always reports organization owners as team maintainers, which
+would otherwise show as a perpetual `maintainer -> member` diff.
+
 ## Operational notes
 
 - `spec.org` is not copied into the module config; the GitHub provider owner
