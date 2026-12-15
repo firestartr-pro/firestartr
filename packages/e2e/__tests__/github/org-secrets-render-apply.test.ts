@@ -355,6 +355,7 @@ describe('Claim Render Local Org Secrets E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'org-secrets-render-apply',
       strict: true,
+      keepDefaultGroup: true,
     });
 
     // Codespaces and Dependabot org secrets are plan- and permission-gated.

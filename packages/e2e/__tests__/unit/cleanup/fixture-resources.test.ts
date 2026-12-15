@@ -57,6 +57,43 @@ describe('destroyFixtureResources', () => {
     );
   });
 
+  it('leaves the default group to ensureDefaultGroup when keepDefaultGroup is set', async () => {
+    const deleteCustomResourcesByAnnotation = jest.fn().mockResolvedValue(1);
+    const destroyGroup = jest.fn().mockResolvedValue(undefined);
+    const destroyRepo = jest.fn().mockResolvedValue(undefined);
+    const client = {
+      claims: { getFixturesBasePath: () => resolveE2eFixturesPath() },
+      k8s: {
+        deleteCustomResourcesByAnnotation,
+      },
+      gh: {
+        destroyGroup,
+        destroyRepo,
+      },
+    } as unknown as E2EApi;
+
+    await destroyFixtureResources(
+      client,
+      'demo',
+      [
+        { fixtureName: 'firestartr', claimName: 'demo-e2e-default-group' },
+        'group-a',
+      ],
+      { logPrefix: 'fixture-cleanup', keepDefaultGroup: true },
+    );
+
+    expect(deleteCustomResourcesByAnnotation).toHaveBeenCalledTimes(1);
+    expect(deleteCustomResourcesByAnnotation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'FirestartrGithubGroup',
+        annotationValues: ['GroupClaim/demo-e2e-group-a'],
+      }),
+    );
+    expect(destroyGroup).toHaveBeenCalledWith('demo-e2e-group-a');
+    expect(destroyGroup).not.toHaveBeenCalledWith('demo-e2e-default-group');
+    expect(destroyRepo).not.toHaveBeenCalledWith('demo-e2e-default-group');
+  });
+
   it('deletes org webhook CRs by org webhook claim-ref', async () => {
     const deleteCustomResourcesByAnnotation = jest.fn().mockResolvedValue(1);
     const destroyOrgWebhookByUrl = jest.fn().mockResolvedValue(undefined);

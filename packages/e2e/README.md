@@ -129,6 +129,24 @@ Rule of thumb:
 - `beforeAll`: usually run `destroyFixtureResources(...)`
 - `afterAll`: usually run both helpers
 
+### Deleting a CR you are about to recreate
+
+The operator resolves queued work by `metadata.name`, so a deletion that is
+still queued when another CR takes the same name can be replayed against the
+new CR. When a test deletes a CR and applies the same name again:
+
+- prefer reusing the resource when it is healthy (`ensureDefaultGroup` does),
+- delete it letting the operator run the deletion (`forceFinalizers: false`)
+  and wait for the CR to disappear: the operator removes the finalizer as part
+  of that work item, so nothing is left queued,
+- do not force-remove finalizers right before re-applying the same name.
+
+`forceFinalizers: true` stays fine for teardown, where the name is not reused
+afterwards. `destroyFixtureResources(...)` forces finalizers, so a suite that
+calls `ensureDefaultGroup` passes `keepDefaultGroup: true` to its `beforeAll`
+pre-clean: the default group is then left to `ensureDefaultGroup`, which
+reuses it or deletes it gracefully before recreating it.
+
 ## Patching and renaming claims
 
 Most tests patch the base claim at render time instead of editing fixture YAML
