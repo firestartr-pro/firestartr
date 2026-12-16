@@ -20,6 +20,7 @@ import {
   isVirtualClaim,
   getVirtualClaim,
 } from '../claims/virtual';
+import { resetRendererConfig } from '../rendererConfig';
 import { loadClaimDefaults } from './loader';
 import * as loader from './loader';
 import { stitchClaim } from '../claims/stitching/stitching';
@@ -343,6 +344,8 @@ export function resetLazyLoader() {
   DuplicatedClaims = {};
 
   loader.resetFileInitializersCache();
+
+  resetRendererConfig();
 }
 
 async function lazyGetClaim(
