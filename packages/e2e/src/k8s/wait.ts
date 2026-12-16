@@ -1,13 +1,9 @@
 import * as k8s from '@kubernetes/client-node';
 import common from 'catalog_common';
 import { FIRESTARTR_API_VERSION } from '../claim-taxonomy';
-import {
-  createRetryableError,
-  isRetryableError,
-  pollUntil,
-} from '../utils/async-control';
-import { isTransientError } from '../utils/transient-errors';
-import { formatK8sError, shouldRetryRead } from './errors';
+import { pollUntil, shouldRetryPollError } from '../utils/async-control';
+import { classifyError } from '../errors/classify';
+import { formatK8sError, wrapFatalK8sError } from './errors';
 import { getStatusCode, type StatusCodeError } from '../errors/status-code';
 import { isCustomResource } from './crd';
 import { resolveCrHandle } from './cr-handle';
@@ -17,7 +13,6 @@ import { findTFResultsByReference } from './tfresult';
 import {
   assertNamespacedKind,
   isClusterScopedKind,
-  type K8sApiError,
   type K8sResource,
   type KubeConfigProvider,
   type WaitForOptions,
@@ -250,6 +245,7 @@ export function createWaitFunction(
 
           return body;
         } catch (err) {
+          const errorClass = classifyError(err);
           const statusCode = getStatusCode(err as StatusCodeError);
           const errorBody = (err as any)?.body ?? (err as any)?.response?.body;
           const errorMsg = err instanceof Error ? err.message : String(err);
@@ -257,25 +253,14 @@ export function createWaitFunction(
             `K8s API read error for ${resourceKey}: status=${statusCode ?? 'unknown'} message=${errorMsg} body=${errorBody ? JSON.stringify(errorBody) : 'empty'}`,
           );
 
-          if (statusCode === 401) {
-            if (!handle) {
-              // only reset the outer clients when no handle is active;
-              // the handle owns its own lazy client and already retried internally.
-              common.logger.warn(
-                `Unauthorized while reading ${resourceKey}; refreshing Kubernetes client and retrying.`,
-              );
-              clients.reset();
-            }
-            throw err;
+          if (errorClass === 'fatal') {
+            throw wrapFatalK8sError(
+              `Failed to read ${resourceKey}: ${formatK8sError(err as Error)}`,
+              err,
+            );
           }
 
-          if (shouldRetryRead(err as Error)) {
-            throw err;
-          }
-
-          throw new Error(
-            `Failed to read ${resourceKey}: ${formatK8sError(err as Error)}`,
-          );
+          throw err;
         }
       },
       {
@@ -295,10 +280,20 @@ export function createWaitFunction(
 
           return hasDesiredStatus(body, status);
         },
-        shouldRetryError: (err) => {
-          const statusCode = getStatusCode(err as StatusCodeError);
-          return statusCode === 401 || shouldRetryRead(err as Error);
-        },
+        shouldRetryError: (err) =>
+          shouldRetryPollError(err, {
+            retryGone: true,
+            onAuth: () => {
+              if (!handle) {
+                // only reset the outer clients when no handle is active;
+                // the handle owns its own lazy client and already retried internally.
+                common.logger.warn(
+                  `Unauthorized while reading ${resourceKey}; refreshing Kubernetes client and retrying.`,
+                );
+                clients.reset();
+              }
+            },
+          }),
         createTimeoutError: () => {
           const lastObserved = lastObservedResource
             ? ` Last observed: ${formatLastObservedStatus(lastObservedResource)}.`
@@ -315,11 +310,16 @@ export function createWaitFunction(
 
 const DELETE_POLL_INTERVAL_MS = 5000;
 
+type ResourceReadProbe = {
+  probe: () => Promise<K8sResource>;
+  refresh: () => void;
+};
+
 async function createResourceReadProbe(
   kubeConfigProvider: KubeConfigProvider,
   fallbackNamespace: string | undefined,
   resource: K8sResource,
-): Promise<() => Promise<K8sResource>> {
+): Promise<ResourceReadProbe> {
   const name = resource.metadata?.name;
   if (!name) {
     throw new Error(`Missing metadata.name in ${resource.kind} resource`);
@@ -343,19 +343,26 @@ async function createResourceReadProbe(
       );
     }
 
-    return () => handle.read(namespace, name);
+    return {
+      probe: () => handle.read(namespace, name),
+      // The handle owns its lazy client and already refreshes on 401.
+      refresh: () => undefined,
+    };
   }
 
-  const api = k8s.KubernetesObjectApi.makeApiClient(kubeConfigProvider());
+  const clients = createLazyK8sClients(kubeConfigProvider);
   const readObject = {
     apiVersion: resource.apiVersion,
     kind: resource.kind,
     metadata: { name, namespace },
   };
 
-  return async () => {
-    const response = await api.read(readObject);
-    return response as K8sResource;
+  return {
+    probe: async () => {
+      const response = await clients.getApi().read(readObject);
+      return response as K8sResource;
+    },
+    refresh: clients.reset,
   };
 }
 
@@ -364,7 +371,7 @@ export async function readResource(
   namespace: string | undefined,
   resource: K8sResource,
 ): Promise<K8sResource> {
-  const probe = await createResourceReadProbe(
+  const { probe } = await createResourceReadProbe(
     kubeConfigProvider,
     namespace,
     resource,
@@ -382,7 +389,7 @@ export async function waitForResourceDeletion(
   const kind = resource.kind;
   const name = resource.metadata?.name ?? 'unknown';
   const resolvedNamespace = resource.metadata?.namespace ?? namespace;
-  const probe = await createResourceReadProbe(
+  const { probe, refresh } = await createResourceReadProbe(
     kubeConfigProvider,
     namespace,
     resource,
@@ -394,27 +401,28 @@ export async function waitForResourceDeletion(
         await probe();
         return false;
       } catch (err) {
-        const statusCode = getStatusCode(err as K8sApiError);
-        if (statusCode === 404 || statusCode === 410) {
+        const errorClass = classifyError(err);
+        if (errorClass === 'gone') {
           return true;
         }
 
-        if (isTransientError(err)) {
-          throw createRetryableError(err);
+        if (errorClass === 'fatal') {
+          throw wrapFatalK8sError(
+            `Failed while waiting for deletion of ${resolvedNamespace}/${kind}/${name}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+            err,
+          );
         }
 
-        throw new Error(
-          `Failed while waiting for deletion of ${resolvedNamespace}/${kind}/${name}: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
+        throw err;
       }
     },
     {
       timeoutMs,
       intervalMs: DELETE_POLL_INTERVAL_MS,
       isDone: (deleted) => deleted,
-      shouldRetryError: isRetryableError,
+      shouldRetryError: (err) => shouldRetryPollError(err, { onAuth: refresh }),
       createTimeoutError: () =>
         new Error(
           `Timed out waiting for ${resolvedNamespace}/${kind}/${name} to be deleted after ${timeoutMs}ms.`,

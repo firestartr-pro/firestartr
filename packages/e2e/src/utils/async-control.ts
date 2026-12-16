@@ -1,4 +1,5 @@
 import common from 'catalog_common';
+import { classifyError } from '../errors/classify';
 
 const RETRYABLE_ERROR = Symbol('retryableError');
 
@@ -66,6 +67,38 @@ function getErrorMessage(error: unknown): string {
   }
 
   return String(error);
+}
+
+export interface PollErrorPolicyOptions {
+  // Caller decides whether `gone` errors mean "keep waiting" (true) or
+  // "stop" (false, default).
+  retryGone?: boolean;
+
+  // Invoked for `auth` errors so the caller can refresh its client before
+  // retrying. `auth` errors are retried only when this hook is provided.
+  onAuth?: (error: unknown) => void;
+}
+
+// Shared poll policy built on the error classifier: retries `transient`
+// errors by default and stops on `fatal`. `auth` refreshes through the
+// caller's hook and retries; `gone` semantics stay with the caller.
+export function shouldRetryPollError(
+  error: unknown,
+  options: PollErrorPolicyOptions = {},
+): boolean {
+  switch (classifyError(error)) {
+    case 'transient':
+      return true;
+    case 'auth':
+      if (!options.onAuth) return false;
+      options.onAuth(error);
+      return true;
+    case 'gone':
+      return options.retryGone ?? false;
+    case 'fatal':
+    default:
+      return false;
+  }
 }
 
 // Wraps an error to mark it as retryable for pollUntil.
@@ -255,7 +288,9 @@ export async function pollUntil<T>(
         `[pollUntil] attempt #${attempt} -> condition not met, sleeping ${options.intervalMs}ms`,
       );
     } catch (error) {
-      const isRetryable = options.shouldRetryError?.(error) ?? false;
+      const isRetryable = options.shouldRetryError
+        ? options.shouldRetryError(error)
+        : shouldRetryPollError(error);
       console.log(
         `[pollUntil] attempt #${attempt} -> error: ${error instanceof Error ? error.message : String(error)} | retryable=${isRetryable}`,
       );

@@ -1,5 +1,9 @@
 import common from 'catalog_common';
-import { pollUntil, retryAsync } from '../../../src/utils/async-control';
+import {
+  pollUntil,
+  retryAsync,
+  shouldRetryPollError,
+} from '../../../src/utils/async-control';
 
 describe('async-control', () => {
   let nowMs = 0;
@@ -57,6 +61,49 @@ describe('async-control', () => {
     expect(result).toBe('ready');
     expect(probe).toHaveBeenCalledTimes(2);
     expect(common.generic.sleep).toHaveBeenCalledWith(250);
+  });
+
+  it('retries transient probe errors by default and stops on fatal', async () => {
+    const probe = jest
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 429, message: 'rate limited' })
+      .mockResolvedValueOnce('ready');
+
+    const result = await pollUntil(probe, {
+      timeoutMs: 1000,
+      intervalMs: 250,
+      isDone: (value) => value === 'ready',
+    });
+
+    expect(result).toBe('ready');
+    expect(probe).toHaveBeenCalledTimes(2);
+
+    const fatalProbe = jest
+      .fn()
+      .mockRejectedValue({ statusCode: 400, message: 'bad request' });
+
+    await expect(
+      pollUntil(fatalProbe, {
+        timeoutMs: 1000,
+        intervalMs: 250,
+        isDone: (value) => value === 'ready',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(fatalProbe).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the caller hooks to retry auth and decide gone semantics', () => {
+    const onAuth = jest.fn();
+
+    expect(shouldRetryPollError({ statusCode: 429 })).toBe(true);
+    expect(shouldRetryPollError({ statusCode: 400 })).toBe(false);
+    expect(shouldRetryPollError({ statusCode: 401 })).toBe(false);
+    expect(shouldRetryPollError({ statusCode: 401 }, { onAuth })).toBe(true);
+    expect(onAuth).toHaveBeenCalledTimes(1);
+    expect(shouldRetryPollError({ statusCode: 404 })).toBe(false);
+    expect(shouldRetryPollError({ statusCode: 404 }, { retryGone: true })).toBe(
+      true,
+    );
   });
 
   it('uses the last observed value in timeout errors', async () => {
