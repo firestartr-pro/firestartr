@@ -40,6 +40,30 @@ describe('classifyError', () => {
     ])('classifies network error %s as transient', (message) => {
       expect(classifyError(new Error(message))).toBe('transient');
     });
+
+    it.each(['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'])(
+      'classifies a string errno code %s as transient',
+      (code) => {
+        const err = Object.assign(new Error('read failure'), { code });
+        expect(classifyError(err)).toBe('transient');
+      },
+    );
+
+    it('classifies fetch failed with a network cause as transient', () => {
+      const err = Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(new Error('read ECONNRESET'), {
+          code: 'ECONNRESET',
+        }),
+      });
+      expect(classifyError(err)).toBe('transient');
+    });
+
+    it('classifies AbortError as transient', () => {
+      const err = Object.assign(new Error('The operation was aborted'), {
+        name: 'AbortError',
+      });
+      expect(classifyError(err)).toBe('transient');
+    });
   });
 
   describe('fatal', () => {
