@@ -1,4 +1,5 @@
 import common from 'catalog_common';
+import { classifyError } from '../errors/classify';
 import { getStatusCode } from '../errors/status-code';
 import { WAIT_FOR_CR_TIMEOUT_SECONDS } from '../test-constants';
 import {
@@ -6,13 +7,12 @@ import {
   isRetryableError,
   pollUntil,
 } from '../utils/async-control';
-import { isTransientError } from '../utils/transient-errors';
 
 import type { E2EApi } from '../types';
 
 const DEFAULT_GITHUB_POLL_INTERVAL_MS = 5000;
 // 409/423 are GitHub-specific transient codes; 408/429/5xx are covered by
-// isTransientError. 403 responses whose message names a rate limit are also
+// classifyError. 403 responses whose message names a rate limit are also
 // retried: the secondary limit and an exhausted primary quota, which GitHub
 // signals as "API rate limit exceeded" — also with 403.
 const EXTRA_RETRYABLE_STATUS_CODES = new Set([409, 423]);
@@ -32,7 +32,7 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function isRetryableGitHubError(error: unknown): boolean {
-  if (isTransientError(error)) return true;
+  if (classifyError(error) === 'transient') return true;
   const statusCode = getStatusCode(error as { status?: number });
   if (statusCode !== undefined && EXTRA_RETRYABLE_STATUS_CODES.has(statusCode))
     return true;

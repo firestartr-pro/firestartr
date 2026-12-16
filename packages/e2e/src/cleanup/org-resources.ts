@@ -1,9 +1,9 @@
 import common from 'catalog_common';
+import { classifyError } from '../errors/classify';
 import { getStatusCode } from '../errors/status-code';
 import { isNotFound, type GithubError } from '../gh/errors';
 import type { E2EApi } from '../types';
 import { retryAsync } from '../utils/async-control';
-import { isTransientError } from '../utils/transient-errors';
 import { getDeletionOrder, resolveFixtureResources } from './fixture-plan';
 import { CleanupRunner } from './runner';
 import { normalizeResourceNames } from './resource-names';
@@ -12,7 +12,7 @@ import type { DestroyOrgResourcesOptions, FixtureResourceInput } from './types';
 const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 // 409/423 are GitHub-specific transient codes; 408/429/5xx are covered by
-// isTransientError.
+// classifyError.
 const EXTRA_RETRYABLE_STATUS_CODES = new Set([409, 423]);
 const DELETE_RETRY_ATTEMPTS = 3;
 const DELETE_RETRY_BACKOFF_MS = 1000;
@@ -72,7 +72,7 @@ async function listResourceNames(
 }
 
 function isRetryableDeleteError(err: unknown): boolean {
-  if (isTransientError(err)) return true;
+  if (classifyError(err) === 'transient') return true;
   const statusCode = getStatusCode(err as { status?: number });
   return (
     statusCode !== undefined && EXTRA_RETRYABLE_STATUS_CODES.has(statusCode)

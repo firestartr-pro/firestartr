@@ -11,10 +11,15 @@ describe('classifyError', () => {
     it.each([404, 410])('classifies status %d as gone', (status) => {
       expect(classifyError({ statusCode: status })).toBe('gone');
     });
+
+    it('uses status code (not message) when both are present', () => {
+      // 404 with a "timeout" message — gone because status says 404
+      expect(classifyError({ status: 404, message: 'ETIMEDOUT' })).toBe('gone');
+    });
   });
 
   describe('transient', () => {
-    it.each([408, 429, 500, 503])(
+    it.each([408, 429, 500, 502, 503, 504, 599])(
       'classifies status %d as transient',
       (status) => {
         expect(classifyError({ statusCode: status })).toBe('transient');
@@ -32,11 +37,14 @@ describe('classifyError', () => {
     });
 
     it.each([
+      'http request failed',
       'ECONNRESET',
       'ETIMEDOUT',
       'ENOTFOUND',
+      'EAI_AGAIN',
       'socket hang up',
       'network error occurred',
+      'operation timeout',
     ])('classifies network error %s as transient', (message) => {
       expect(classifyError(new Error(message))).toBe('transient');
     });
@@ -64,17 +72,38 @@ describe('classifyError', () => {
       });
       expect(classifyError(err)).toBe('transient');
     });
+
+    it('falls back to message when status is undefined', () => {
+      expect(classifyError({ message: 'ECONNRESET reading stream' })).toBe(
+        'transient',
+      );
+    });
   });
 
   describe('fatal', () => {
-    it.each([400, 403, 422])('classifies status %d as fatal', (status) => {
-      expect(
-        classifyError({ statusCode: status, message: 'bad request' }),
-      ).toBe('fatal');
-    });
+    it.each([400, 403, 409, 422, 423])(
+      'classifies status %d as fatal',
+      (status) => {
+        expect(
+          classifyError({ statusCode: status, message: 'bad request' }),
+        ).toBe('fatal');
+      },
+    );
 
     it('classifies a plain unknown error as fatal', () => {
       expect(classifyError(new Error('something broke'))).toBe('fatal');
+    });
+
+    it('classifies a string primitive as fatal', () => {
+      expect(classifyError('some string error')).toBe('fatal');
+    });
+
+    it('classifies null as fatal', () => {
+      expect(classifyError(null)).toBe('fatal');
+    });
+
+    it('classifies an object with no status and no matching message as fatal', () => {
+      expect(classifyError({ message: 'permission denied' })).toBe('fatal');
     });
   });
 });
