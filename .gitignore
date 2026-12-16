@@ -39,7 +39,10 @@ providers.yaml
 .idea/
 PR.md
 dagger/etoe/e2e-config.yaml
+.pi/
 .pi-subagents/
+.agents/*
+!.agents/skills/
 !prepare-suite-matrix.js
 dagger/etoe/e2e-config.yaml
 .atl/
