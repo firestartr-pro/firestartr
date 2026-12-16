@@ -1,6 +1,11 @@
+import path from 'path';
+import featuresPreparer from 'features_preparer';
+
 import type { RendererTestContext } from './auxiliar';
 import { createTestContext, rendererTestFixtures } from './auxiliar';
 import { AllowedProviders, reconfigureProvider } from '../src/config';
+import { MOCK_FEATURES } from '../src/overriders/featureOverride';
+import { MOCK_STITCHING_FEATURES } from '../src/claims/stitching/stitching';
 import {
   KUBERNETES_ID_KEY as ID,
   KUBERNETES_LABEL_SELECTOR_KEY as SELECTOR,
@@ -89,7 +94,31 @@ describe('Backstage Kubernetes plugin metadata', () => {
 
     it('labels the repository, feature and secrets section CRs', async () => {
       config();
-      const map = await render(['ComponentClaim-component_a']);
+      await context.applyPatches('component_a', [
+        {
+          op: 'add',
+          path: '/providers/github/features',
+          value: [{ name: 'feature_a', version: '' }],
+        },
+      ]);
+      // Render the fixture feature instead of downloading it.
+      MOCK_FEATURES(() =>
+        featuresPreparer.renderFeatureFromPath(
+          path.join(__dirname, 'fixtures/features/feature_a'),
+          '/tmp/feature_rendered',
+          undefined,
+          {},
+        ),
+      );
+      MOCK_STITCHING_FEATURES(async () => []);
+
+      let map: any;
+      try {
+        map = await render(['ComponentClaim-component_a']);
+      } finally {
+        MOCK_FEATURES(undefined);
+        MOCK_STITCHING_FEATURES(undefined);
+      }
 
       const repo = ofKind(map, 'FirestartrGithubRepository')[0];
       expect(repo.metadata.labels[ID]).toBe('component-component_a');
@@ -100,7 +129,9 @@ describe('Backstage Kubernetes plugin metadata', () => {
         expect(cr.metadata.labels[ID]).toBe('component-component_a');
       }
 
-      for (const cr of ofKind(map, 'FirestartrGithubRepositoryFeature')) {
+      const features = ofKind(map, 'FirestartrGithubRepositoryFeature');
+      expect(features.length).toBeGreaterThan(0);
+      for (const cr of features) {
         expect(cr.metadata.labels[ID]).toBe('component-component_a');
       }
     });
