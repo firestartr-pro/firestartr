@@ -1,4 +1,3 @@
-import { RenderClaimData, RenderClaims } from '../../renderer/types';
 import { IClaim } from '../base';
 import { IGroupClaim } from '../base/group';
 
@@ -77,6 +76,9 @@ export class FirestartrAllClaim implements IVirtualClaim {
         picture: 'https://example.com/groups/bu-infrastructure.jpeg',
       },
 
+      // Membership to <org>-all is owned by each FirestartrGithubMembership
+      // (gh_provisioner: provisionAllGroupMembershipRelation). Do not add members
+      // here: the same team membership would be managed by two Terraform states.
       members: [],
 
       providers: {
@@ -91,30 +93,6 @@ export class FirestartrAllClaim implements IVirtualClaim {
     };
 
     return groupClaim;
-  }
-
-  expandMembers(renderClaims: RenderClaims): string[] {
-    return Object.values(renderClaims)
-      .filter((renderClaimData: RenderClaimData) => {
-        return renderClaimData.claim.kind === 'UserClaim';
-      })
-      .sort((a, b) => {
-        const claimAName = a.claim.name;
-        const claimBName = b.claim.name;
-
-        if (claimAName > claimBName) {
-          return 1;
-        }
-
-        if (claimAName < claimBName) {
-          return -1;
-        }
-
-        return 0;
-      })
-      .map((renderClaimData: RenderClaimData) => {
-        return `user:${renderClaimData.claim.name}`;
-      });
   }
 
   getDefaultConfig(): any {

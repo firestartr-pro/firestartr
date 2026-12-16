@@ -116,5 +116,15 @@ to handle secrets that already exist on the org.
 _Available short name_: `ghorgsecrets`
 _Avoid_: org secrets, github org secrets
 
+**`<org>-all` relationship**:
+The membership of a user in the `<org>-all` GitHub team. Each
+`FirestartrGithubMembership` entity adds it to its own Terraform state
+(`provisionAllGroupMembershipRelation`), and it is the only owner of that
+relationship. The virtual `<org>-all` `FirestartrGithubGroup` declares no
+members (see **Virtual `<org>-all` group** in the
+[cdk8s_renderer glossary](../cdk8s_renderer/CONTEXT.md)), so `github-team` and
+`github-membership` never manage the same team membership.
+_Avoid_: all-team membership, base team membership
+
 > Auth uses **Profile** / `withProfile` — defined in the `github` context,
 > referenced here.
