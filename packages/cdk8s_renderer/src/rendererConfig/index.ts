@@ -27,11 +27,20 @@ export function resetRendererConfig() {
  * lazy and memoized per path: importers, tools and tests set the path
  * themselves and call `render()` directly, so nothing is wired at startup.
  *
- * A missing file means "no configuration" (the feature is off). An invalid
- * file throws an error naming the file and the reason.
+ * An unset `claimsDefaults` path or a missing file means "no configuration"
+ * (the feature is off): direct callers such as `renderFromImports()` may
+ * render without defaults. An invalid file throws an error naming the file
+ * and the reason.
  */
 export function getRendererConfig(): IRendererConfig {
-  const file = path.join(getPath('claimsDefaults'), RENDERER_CONFIG_FILE);
+  let dir: string;
+  try {
+    dir = getPath('claimsDefaults');
+  } catch {
+    return {};
+  }
+
+  const file = path.join(dir, RENDERER_CONFIG_FILE);
 
   const cached = CACHE.get(file);
   if (cached) return cached;

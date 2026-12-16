@@ -3,7 +3,10 @@ import featuresPreparer from 'features_preparer';
 
 import type { RendererTestContext } from './auxiliar';
 import { createTestContext, rendererTestFixtures } from './auxiliar';
-import { AllowedProviders, reconfigureProvider } from '../src/config';
+import { App } from 'cdk8s';
+import { AllowedProviders, reconfigureProvider, setPath } from '../src/config';
+import { getRendererConfig } from '../src/rendererConfig';
+import { renderClaims } from '../src/renderer/claims-render';
 import { MOCK_FEATURES } from '../src/overriders/featureOverride';
 import { MOCK_STITCHING_FEATURES } from '../src/claims/stitching/stitching';
 import {
@@ -305,6 +308,21 @@ describe('Backstage Kubernetes plugin metadata', () => {
       context.addInitializerFixture('renderer-config', ['kubernetes']);
 
       await expect(render()).rejects.toThrow(/the root must be a mapping/);
+    });
+
+    it('treats an unset claimsDefaults path as no configuration', async () => {
+      // direct callers (renderFromImports) may render without defaults;
+      // the next render() sets the path again
+      setPath('claimsDefaults', undefined as any);
+
+      expect(getRendererConfig()).toEqual({});
+      await expect(
+        renderClaims(new App(), new App(), {
+          renderClaims: {},
+          crs: {},
+          renames: [],
+        } as any),
+      ).resolves.toEqual({});
     });
 
     it('fails with an unknown top-level key', async () => {
