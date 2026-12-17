@@ -9,7 +9,7 @@ const TRANSIENT_STATUS_CODES = new Set([408, 429]);
 
 // Matches network-layer errors that arrive without an HTTP status code.
 const NETWORK_ERROR_REGEX =
-  /(http request failed|fetch failed|econnreset|etimedout|enotfound|eai_again|socket hang up|network|timeout)/i;
+  /(http request failed|fetch failed|econnreset|econnrefused|etimedout|enotfound|eai_again|socket hang up|network|timeout)/i;
 
 // AbortError has no network message in every runtime; match its name too.
 const TRANSIENT_ERROR_NAMES = new Set(['AbortError']);
