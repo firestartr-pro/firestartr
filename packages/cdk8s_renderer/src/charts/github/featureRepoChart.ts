@@ -7,6 +7,7 @@ import {
 // import { resolveClaimRef } from '../../refresolver';
 import { GroupVersionKind } from 'cdk8s';
 import { BaseGithubChart } from './base';
+import { kubernetesLabelsFromRepo } from '../../utils/kubernetesId';
 
 export class FeatureRepoChart extends BaseGithubChart {
   constructor(
@@ -59,6 +60,8 @@ export class FeatureRepoChart extends BaseGithubChart {
     const cr = {
       metadata: {
         name: claim.name,
+
+        ...kubernetesLabelsFromRepo(this.get('repoCr')),
 
         annotations,
       },

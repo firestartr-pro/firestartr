@@ -9,6 +9,7 @@ import { SyncerInitializer } from './syncer';
 import { PolicyInitializer } from './policy';
 import { MetadataInitializer } from './metadata';
 import { ComponentLabelsInitializer } from './component_labels';
+import { KubernetesPluginInitializer } from './kubernetesPlugin';
 
 export const INITIALIZERS: any[] = [
   UUIDInitializer,
@@ -24,6 +25,8 @@ export const INITIALIZERS: any[] = [
   MetadataInitializer,
 
   ComponentLabelsInitializer,
+
+  KubernetesPluginInitializer,
 ];
 
 export const INITIALIZERS_BY_FILE_NAME: any = {
