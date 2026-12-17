@@ -165,6 +165,30 @@ describe('createWaitFunction', () => {
     expect(common.generic.sleep).not.toHaveBeenCalled();
   });
 
+  it('fails immediately when a fatal read error has a transient-looking resource name', async () => {
+    jest.spyOn(common.logger, 'error').mockImplementation(() => undefined);
+    const read = jest
+      .fn()
+      .mockRejectedValue(new SyntaxError('Unexpected token in body'));
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'network-config', 'Ready', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).rejects.toThrow(
+      'Failed to read default/ConfigMap/network-config: status=unknown message=Unexpected token in body',
+    );
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(common.generic.sleep).not.toHaveBeenCalled();
+  });
+
   it('fails fast when the resource reports ERROR=True', async () => {
     const read = jest.fn().mockResolvedValue({
       apiVersion: 'v1',
