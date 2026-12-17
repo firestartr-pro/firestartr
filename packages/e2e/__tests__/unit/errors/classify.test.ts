@@ -66,6 +66,29 @@ describe('classifyError', () => {
       expect(classifyError(err)).toBe('transient');
     });
 
+    it('classifies ECONNREFUSED by code as transient', () => {
+      const err = Object.assign(new Error('connect failed'), {
+        code: 'ECONNREFUSED',
+      });
+      expect(classifyError(err)).toBe('transient');
+    });
+
+    it('classifies ECONNREFUSED in the message as transient', () => {
+      expect(
+        classifyError(new Error('connect ECONNREFUSED 127.0.0.1:6443')),
+      ).toBe('transient');
+    });
+
+    it('classifies fetch failed with an ECONNREFUSED cause as transient', () => {
+      const err = Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(
+          new Error('connect ECONNREFUSED 127.0.0.1:6443'),
+          { code: 'ECONNREFUSED' },
+        ),
+      });
+      expect(classifyError(err)).toBe('transient');
+    });
+
     it('classifies AbortError as transient', () => {
       const err = Object.assign(new Error('The operation was aborted'), {
         name: 'AbortError',
