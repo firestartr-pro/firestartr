@@ -42,12 +42,14 @@ export interface PollUntilOptions<T> {
   // Time between each poll attempt in milliseconds
   intervalMs: number;
 
-  // Return true when the condition is met (e.g., resource.status === 'Ready')
+  // Return true when the condition is met (e.g., resource.status === 'Ready').
+  // Errors thrown here propagate immediately; they are not probe failures.
   isDone: (value: T) => boolean;
 
   // Optional: return true to retry a failed probe, false to propagate the error.
   // Use with createRetryableError() for transient errors (network timeouts, 429, 5xx)
-  // that should be retried within the polling window.
+  // that should be retried within the polling window. Only probe() errors reach
+  // this check; isDone() errors always propagate.
   shouldRetryError?: (error: unknown) => boolean;
 
   // Optional: hook called before each retry (for logging, metrics, etc)
@@ -273,20 +275,9 @@ export async function pollUntil<T>(
       `[pollUntil] attempt #${attempt} | elapsed=${Math.round(elapsed / 1000)}s | remaining=${Math.round(remaining / 1000)}s`,
     );
 
+    let value: T;
     try {
-      const value = await probe();
-      lastValue = value;
-
-      if (options.isDone(value)) {
-        console.log(
-          `[pollUntil] attempt #${attempt} -> DONE after ${Math.round(elapsed / 1000)}s`,
-        );
-        return value;
-      }
-
-      console.log(
-        `[pollUntil] attempt #${attempt} -> condition not met, sleeping ${options.intervalMs}ms`,
-      );
+      value = await probe();
     } catch (error) {
       const isRetryable = options.shouldRetryError
         ? options.shouldRetryError(error)
@@ -300,7 +291,22 @@ export async function pollUntil<T>(
       }
 
       await options.onRetryError?.(error, options.intervalMs);
+      await common.generic.sleep(options.intervalMs);
+      continue;
     }
+
+    lastValue = value;
+
+    if (options.isDone(value)) {
+      console.log(
+        `[pollUntil] attempt #${attempt} -> DONE after ${Math.round(elapsed / 1000)}s`,
+      );
+      return value;
+    }
+
+    console.log(
+      `[pollUntil] attempt #${attempt} -> condition not met, sleeping ${options.intervalMs}ms`,
+    );
 
     await common.generic.sleep(options.intervalMs);
   }
