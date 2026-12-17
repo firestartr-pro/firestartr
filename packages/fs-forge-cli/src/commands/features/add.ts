@@ -20,7 +20,7 @@ export default class FeaturesAdd extends FeatureSchemaCommand {
   static helpRelationships = [FEATURE_TARGET_RELATIONSHIP];
   static examples = [
     '<%= config.bin %> <%= command.id %> my-component --name logging --version 1.0.0 --org my-org',
-    '<%= config.bin %> <%= command.id %> --file component.yaml --name logging --ref main',
+    '<%= config.bin %> <%= command.id %> --file component.yaml --name logging --ref logging-v1',
   ];
   static flags = {
     ...FEATURE_SCHEMA_FLAGS,

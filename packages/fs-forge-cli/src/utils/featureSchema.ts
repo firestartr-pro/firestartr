@@ -64,16 +64,92 @@ async function currentVersion(
   return feature.version;
 }
 
-export interface FeatureSchemaOptions {
-  /** The pinned Feature version. Without it the source index decides. */
+/** A published version, with the `[major, minor, patch]` its name encodes. */
+interface PublishedVersion {
+  version: string;
+  tuple: number[];
+}
+
+const EXACT_RELEASE_TAG = /^v(\d+\.\d+\.\d+)$/;
+const MAJOR_RELEASE_TAG = /^v(\d+)$/;
+
+function versionTuple(version: string): number[] | undefined {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  return match ? match.slice(1).map(Number) : undefined;
+}
+
+async function publishedVersions(
+  featureSource: FeatureSource,
+  name: string,
+): Promise<PublishedVersion[]> {
+  const versions = await featureSource.readFeatureVersions(name);
+  return versions.flatMap(({ version }) => {
+    const tuple = versionTuple(version);
+    return tuple ? [{ version, tuple }] : [];
+  });
+}
+
+function compareVersions(left: number[], right: number[]): number {
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+}
+
+function unpublishableRef(name: string, ref: string): Error {
+  return new Error(
+    `Feature ${name}: ref ${ref} has no published schema. Only a release tag names a published version (${name}-v<version> or ${name}-v<major>); pin --version <version> or version: <version> instead.`,
+  );
+}
+
+/**
+ * The version a git ref pins. Published schemas exist per released version
+ * only, so a ref must be a tag of this Feature: `<name>-v1.2.3` names that
+ * version and `<name>-v1` the highest published version of major 1. A branch,
+ * a sha or any other tag names no published schema and is refused instead of
+ * falling back to the index's current version.
+ */
+async function refVersion(
+  featureSource: FeatureSource,
+  name: string,
+  ref: string,
+): Promise<string> {
+  const prefix = `${name}-`;
+  const suffix = ref.startsWith(prefix) ? ref.slice(prefix.length) : undefined;
+  const exact =
+    suffix === undefined ? undefined : EXACT_RELEASE_TAG.exec(suffix)?.[1];
+  const major =
+    suffix === undefined ? undefined : MAJOR_RELEASE_TAG.exec(suffix)?.[1];
+  const versions = await publishedVersions(featureSource, name);
+  if (
+    exact !== undefined &&
+    versions.some(({ version }) => version === exact)
+  ) {
+    return exact;
+  }
+  if (major !== undefined) {
+    const highest = versions
+      .filter(({ tuple }) => tuple[0] === Number(major))
+      .sort((left, right) => compareVersions(left.tuple, right.tuple))
+      .at(-1);
+    if (highest) return highest.version;
+  }
+  throw unpublishableRef(name, ref);
+}
+
+export interface FeaturePin {
+  /** The pinned Feature version. */
   version?: string;
+  /** A git ref pinned instead: a release tag of this Feature. */
+  ref?: string;
+}
+
+export interface FeatureSchemaOptions extends FeaturePin {
   refresh?: boolean;
 }
 
 /**
- * Resolves a Feature's args schema for the pinned version, or for the version
- * the Feature index marks current when none is pinned. The `<name>@<version>`
- * cache entry is used until `refresh` asks the Feature source again.
+ * Resolves a Feature's args schema for the pinned version or release-tag ref,
+ * or for the version the Feature index marks current when none is pinned. The
+ * `<name>@<version>` cache entry is used until `refresh` asks the Feature
+ * source again.
  */
 export async function resolveFeatureSchema(
   source: string,
@@ -83,7 +159,10 @@ export async function resolveFeatureSchema(
   const featureSource = createFeatureSource(source);
   validateFeatureName(name);
   const version =
-    options.version ?? (await currentVersion(featureSource, name));
+    options.version ??
+    (options.ref === undefined
+      ? await currentVersion(featureSource, name)
+      : await refVersion(featureSource, name, options.ref));
   const path = cachePath(name, version);
   if (!options.refresh) {
     const cached = await readCachedSchema(path, name, version);

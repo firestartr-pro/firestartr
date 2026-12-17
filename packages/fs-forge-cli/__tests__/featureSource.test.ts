@@ -57,6 +57,9 @@ describe('feature source', () => {
   });
 
   it('reports a Feature the source lacks as unknown', async () => {
+    await expect(source.readFeatureVersions('plain')).rejects.toThrow(
+      'Unknown Feature: plain',
+    );
     await expect(source.readFeatureSchema('plain', '1.0.0')).rejects.toThrow(
       'Unknown Feature: plain',
     );

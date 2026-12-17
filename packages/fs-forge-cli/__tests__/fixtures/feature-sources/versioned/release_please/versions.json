@@ -8,5 +8,10 @@
     "version": "1.8.1",
     "date": "2025-02-01T00:00:00Z",
     "url": "release_please/1.8.1/schema.json"
+  },
+  {
+    "version": "1.7.0",
+    "date": "2025-01-31T00:00:00Z",
+    "url": "release_please/1.7.0/schema.json"
   }
 ]

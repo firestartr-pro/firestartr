@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.2](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.3.1...fs-forge-cli-v3.3.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* **fs-forge-cli:** resolve a ref pin's args schema from its published release ([#361](https://github.com/firestartr-pro/firestartr/issues/361)) ([59464c3](https://github.com/firestartr-pro/firestartr/commit/59464c396043b312fa431fac9916ec49c57f618f))
+
 ## [3.3.1](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.3.0...fs-forge-cli-v3.3.1) (2026-12-11)
 
 

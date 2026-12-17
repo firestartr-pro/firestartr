@@ -43,6 +43,7 @@ dagger/etoe/e2e-config.yaml
 .pi-subagents/
 .agents/*
 !.agents/skill*
+.pi/
 !prepare-suite-matrix.js
 dagger/etoe/e2e-config.yaml
 .atl/
