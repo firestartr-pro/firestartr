@@ -198,6 +198,49 @@ describe('createWaitFunction', () => {
     expect(common.generic.sleep).not.toHaveBeenCalled();
   });
 
+  it('does not retry an ERROR=True message containing a transient keyword', async () => {
+    const read = jest
+      .fn()
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        status: {
+          conditions: [
+            {
+              type: 'ERROR',
+              status: 'True',
+              reason: 'ApplyFailed',
+              message: 'rollout timeout waiting for network',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        status: {
+          conditions: [{ type: 'PROVISIONED', status: 'True' }],
+        },
+      });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'demo', 'PROVISIONED', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).rejects.toThrow(
+      "Resource default/ConfigMap/demo reported ERROR=True while waiting for status 'PROVISIONED'. reason='ApplyFailed' message='rollout timeout waiting for network'.",
+    );
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(common.generic.sleep).not.toHaveBeenCalled();
+  });
+
   it('includes the last observed status in timeout errors', async () => {
     const read = jest.fn().mockResolvedValue({
       apiVersion: 'v1',
