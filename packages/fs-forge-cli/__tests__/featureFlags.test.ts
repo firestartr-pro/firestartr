@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
+import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { Command, Config } from '@oclif/core';
 import { captureOutput } from '@oclif/test';
 import { tmpdir } from 'os';
@@ -9,12 +9,15 @@ import FeaturesEdit from '../src/commands/features/edit';
 import FeaturesList from '../src/commands/features/list';
 import CustomHelp from '../src/help';
 
+import * as dynamicFlags from '../src/features/dynamicFlags';
+
 import type { FlagSpec } from '../src/utils/deriveFlags.js';
 
 const ROOT = process.cwd();
 const ORIGINAL_CACHE_DIR = process.env.FS_FORGE_FEATURE_CACHE_DIR;
 const FEATURE_SOURCE = join(ROOT, '__tests__', 'fixtures', 'feature-sources');
 const RELEASED_FEATURE_SOURCE = join(FEATURE_SOURCE, 'versioned');
+const COMPONENT = join(ROOT, '__tests__', 'fixtures', 'valid', 'component.yaml');
 
 type FeatureCommand = typeof Command & {
   FLAG_SPECS?: FlagSpec[];
@@ -133,5 +136,33 @@ describe('dynamic Feature flags in help', () => {
     const paths = help.flags.map((flag) => flag.path);
     expect(paths).toContain('json');
     expect(paths.some((path) => path.startsWith('args.'))).toBe(false);
+  });
+});
+
+describe('claim pin', () => {
+  it('asks for no claim pin when adding a Feature', async () => {
+    const resolveFeatureArgs = jest.spyOn(dynamicFlags, 'resolveFeatureArgs');
+
+    const outcome = await captureOutput(() =>
+      FeaturesAdd.run(
+        [
+          '-f',
+          COMPONENT,
+          '--name',
+          'feature_a',
+          '--version',
+          '1.1.0',
+          '--source',
+          FEATURE_SOURCE,
+          '--refresh',
+        ],
+        { root: ROOT },
+      ),
+    );
+
+    expect(outcome.error).toBeUndefined();
+    expect(resolveFeatureArgs).toHaveBeenCalledTimes(1);
+    // Only a command that edits a stored reference can know the claim's pin.
+    expect(resolveFeatureArgs.mock.calls[0]?.[1]?.claimPin).toBeUndefined();
   });
 });
