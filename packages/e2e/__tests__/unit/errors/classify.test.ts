@@ -81,10 +81,9 @@ describe('classifyError', () => {
 
     it('classifies fetch failed with an ECONNREFUSED cause as transient', () => {
       const err = Object.assign(new TypeError('fetch failed'), {
-        cause: Object.assign(
-          new Error('connect ECONNREFUSED 127.0.0.1:6443'),
-          { code: 'ECONNREFUSED' },
-        ),
+        cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:6443'), {
+          code: 'ECONNREFUSED',
+        }),
       });
       expect(classifyError(err)).toBe('transient');
     });
