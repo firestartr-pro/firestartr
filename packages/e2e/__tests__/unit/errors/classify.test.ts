@@ -16,6 +16,10 @@ describe('classifyError', () => {
       // 404 with a "timeout" message — gone because status says 404
       expect(classifyError({ status: 404, message: 'ETIMEDOUT' })).toBe('gone');
     });
+
+    it('skips a non-HTTP numeric code and uses the following status', () => {
+      expect(classifyError({ code: 20, status: 404 })).toBe('gone');
+    });
   });
 
   describe('transient', () => {
@@ -92,6 +96,19 @@ describe('classifyError', () => {
       const err = Object.assign(new Error('The operation was aborted'), {
         name: 'AbortError',
       });
+      expect(classifyError(err)).toBe('transient');
+    });
+
+    it('classifies a native DOMException AbortError as transient', () => {
+      const err = new DOMException('This operation was aborted', 'AbortError');
+      expect(classifyError(err)).toBe('transient');
+    });
+
+    it('classifies a native DOMException TimeoutError as transient', () => {
+      const err = new DOMException(
+        'The operation was aborted due to timeout',
+        'TimeoutError',
+      );
       expect(classifyError(err)).toBe('transient');
     });
 
