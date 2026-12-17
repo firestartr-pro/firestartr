@@ -2,6 +2,9 @@ import { getStatusCode, type StatusCodeError } from './status-code';
 
 export type ErrorClass = 'gone' | 'transient' | 'auth' | 'fatal';
 
+// Marks a wrapper that must stay fatal regardless of its status or message.
+export const FATAL_ERROR = Symbol('fatalError');
+
 const GONE_STATUS_CODES = new Set([404, 410]);
 // Status codes that are always treated as transient (excluding 5xx, which is
 // handled by the >= 500 check below).
@@ -64,6 +67,14 @@ function getCause(err: unknown): unknown {
   return undefined;
 }
 
+function isExplicitlyFatal(err: unknown): boolean {
+  return Boolean(
+    typeof err === 'object' &&
+    err !== null &&
+    (err as Record<PropertyKey, unknown>)[FATAL_ERROR],
+  );
+}
+
 function collectCauseChain(err: unknown): unknown[] {
   const chain: unknown[] = [];
   let current: unknown = err;
@@ -86,6 +97,8 @@ function collectCauseChain(err: unknown): unknown[] {
 //   - fatal:     anything else
 export function classifyError(err: unknown): ErrorClass {
   const chain = collectCauseChain(err);
+
+  if (chain.some(isExplicitlyFatal)) return 'fatal';
 
   for (const entry of chain) {
     const statusCode = getStatusCode(entry as StatusCodeError);
