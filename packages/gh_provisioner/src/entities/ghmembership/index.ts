@@ -97,6 +97,9 @@ export class EntityGHMembership extends Entity {
     // Every org member must belong to the <org>-all team so they receive base
     // access.  If that team is missing the provider likely points at the wrong
     // org, so we surface a clear error guiding the user toward the correct field.
+    // This entity is the only owner of the user → <org>-all relationship: the
+    // virtual <org>-all FirestartrGithubGroup declares no members, so the team
+    // membership is never managed by two Terraform states.
     log.debug('[gh-provisioner] provisioning all group membership relation');
     // we need to get the <org>-all group teamId
     const allTeamName = `${this.cr.spec.org}-all`;

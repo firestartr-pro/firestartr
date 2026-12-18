@@ -62,6 +62,7 @@ describe('Claim Render Local Component Labels E2E', () => {
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'component-labels',
       strict: true,
+      keepDefaultGroup: true,
     });
   }, LABEL_TIMEOUT_MS);
 

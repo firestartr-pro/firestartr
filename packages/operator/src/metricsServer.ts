@@ -203,15 +203,14 @@ async function startApiCallMetrics(meter: Meter, attributes: any) {
   const concurrentGauge = meter.createObservableGauge(
     'firestartr_api_calls_concurrent',
 
-    { description: 'Current number of in-flight Kubernetes API read calls' },
+    { description: 'Current number of in-flight Kubernetes API calls' },
   );
 
   const awaitingGauge = meter.createObservableGauge(
     'firestartr_api_calls_awaiting',
 
     {
-      description:
-        'Current number of Kubernetes API read calls waiting for a slot',
+      description: 'Current number of Kubernetes API calls waiting for a slot',
     },
   );
 

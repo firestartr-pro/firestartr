@@ -4,6 +4,14 @@ import log from "../src/logger";
 // and flush promise microtasks between ticks.
 jest.useFakeTimers();
 
+// Drain pending microtasks. Each check goes through the API limiter and the
+// retry wrapper, so it needs a few ticks to settle, not a fixed two.
+async function flushMicrotasks() {
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+  }
+}
+
 describe("crdMonitor", () => {
   // Tests mock '../src/ctl' directly; no shared setup required here.
 
@@ -45,20 +53,17 @@ describe("crdMonitor", () => {
 
     // The initial check is invoked synchronously; flush microtasks so the
     // mocked promise rejection is observed.
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
 
     // Advance timers to run the two scheduled checks (intervalSeconds=1).
     jest.advanceTimersByTime(1000);
     jest.runOnlyPendingTimers();
     // Flush microtasks scheduled by the interval callback
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
 
     jest.advanceTimersByTime(1000);
     jest.runOnlyPendingTimers();
-    await Promise.resolve();
-    await Promise.resolve();
+    await flushMicrotasks();
 
     // error logged for missing and a single warning on availability
     expect(spyError).toHaveBeenCalled();

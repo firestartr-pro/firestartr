@@ -2,6 +2,7 @@ import * as k8s from '@kubernetes/client-node';
 import log from './logger';
 import { getConnection } from './ctl';
 import { isKubernetesNotFoundError } from './status';
+import { withK8sApi } from './utils/api-call';
 
 export interface CrdMonitorOpts {
   enabled?: boolean;
@@ -39,7 +40,9 @@ export function createCrdMonitor(plural: string, opts: CrdMonitorOpts = {}) {
       // runtime RequiredError / signature mismatches are handled gracefully.
       let crdResp: any;
       try {
-        crdResp = await (api as any).readCustomResourceDefinition(name);
+        crdResp = await withK8sApi('read CRD for monitor', () =>
+          (api as any).readCustomResourceDefinition(name),
+        );
       } catch (firstErr) {
         // Some client versions expect a parameter object rather than a raw
         // string. Try the alternative form and log the original error at
@@ -48,7 +51,9 @@ export function createCrdMonitor(plural: string, opts: CrdMonitorOpts = {}) {
           `CRD monitor: readCustomResourceDefinition first attempt failed: ${firstErr}`,
         );
         try {
-          crdResp = await (api as any).readCustomResourceDefinition({ name });
+          crdResp = await withK8sApi('read CRD for monitor', () =>
+            (api as any).readCustomResourceDefinition({ name }),
+          );
         } catch (secondErr) {
           log.debug(
             `CRD monitor: readCustomResourceDefinition second attempt failed: ${secondErr}`,
@@ -83,61 +88,73 @@ export function createCrdMonitor(plural: string, opts: CrdMonitorOpts = {}) {
         // others expect a single request object. Try both forms.
         if (scope === 'Cluster') {
           try {
-            await (customApi as any).listClusterCustomObject(
-              apiGroup,
-              servedVersion,
-              plural,
+            await withK8sApi('probe CRD endpoint for monitor', () =>
+              (customApi as any).listClusterCustomObject(
+                apiGroup,
+                servedVersion,
+                plural,
+              ),
             );
           } catch (firstErr) {
             log.debug(
               `CRD monitor: listClusterCustomObject first attempt failed: ${firstErr}`,
             );
             // Try object form
-            await (customApi as any).listClusterCustomObject({
-              group: apiGroup,
-              version: servedVersion,
-              plural,
-            });
+            await withK8sApi('probe CRD endpoint for monitor', () =>
+              (customApi as any).listClusterCustomObject({
+                group: apiGroup,
+                version: servedVersion,
+                plural,
+              }),
+            );
           }
         } else {
           // Require a namespace to probe namespaced resources; if not
           // provided, attempt cluster probe as conservative fallback.
           if (opts.namespace) {
             try {
-              await (customApi as any).listNamespacedCustomObject(
-                apiGroup,
-                servedVersion,
-                opts.namespace,
-                plural,
+              await withK8sApi('probe CRD endpoint for monitor', () =>
+                (customApi as any).listNamespacedCustomObject(
+                  apiGroup,
+                  servedVersion,
+                  opts.namespace,
+                  plural,
+                ),
               );
             } catch (firstErr) {
               log.debug(
                 `CRD monitor: listNamespacedCustomObject first attempt failed: ${firstErr}`,
               );
               // Try object form
-              await (customApi as any).listNamespacedCustomObject({
-                group: apiGroup,
-                version: servedVersion,
-                namespace: opts.namespace,
-                plural,
-              });
+              await withK8sApi('probe CRD endpoint for monitor', () =>
+                (customApi as any).listNamespacedCustomObject({
+                  group: apiGroup,
+                  version: servedVersion,
+                  namespace: opts.namespace,
+                  plural,
+                }),
+              );
             }
           } else {
             try {
-              await (customApi as any).listClusterCustomObject(
-                apiGroup,
-                servedVersion,
-                plural,
+              await withK8sApi('probe CRD endpoint for monitor', () =>
+                (customApi as any).listClusterCustomObject(
+                  apiGroup,
+                  servedVersion,
+                  plural,
+                ),
               );
             } catch (firstErr) {
               log.debug(
                 `CRD monitor: listClusterCustomObject first attempt failed (fallback path): ${firstErr}`,
               );
-              await (customApi as any).listClusterCustomObject({
-                group: apiGroup,
-                version: servedVersion,
-                plural,
-              });
+              await withK8sApi('probe CRD endpoint for monitor', () =>
+                (customApi as any).listClusterCustomObject({
+                  group: apiGroup,
+                  version: servedVersion,
+                  plural,
+                }),
+              );
             }
           }
         }

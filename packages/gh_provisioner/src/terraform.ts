@@ -3,8 +3,8 @@ import log from './logger';
 const MODULES = {
   FirestartrGithubGroup: {
     module: 'git::https://github.com/prefapp/tfm.git//modules/github-team',
-    // github-team-v0.2.0
-    ref: '6f1e31d8573bc614f22a9ac75e622ed970d3725b',
+    // github-team-v0.2.1
+    ref: '78acc5abce20529d30c9eba4d4a1fae7764a6aea',
   },
   FirestartrGithubRepositorySecretsSection: {
     module:
@@ -25,8 +25,8 @@ const MODULES = {
   FirestartrGithubMembership: {
     module:
       'git::https://github.com/prefapp/tfm.git//modules/github-membership',
-    // github-membership-v0.2.0
-    ref: '2f58407e00ecde5e242a90c82214535907c9a49b',
+    // github-membership-v0.2.1
+    ref: '7d1e77c56065e515e44fe0105e5e1a22da04ebf9',
   },
   FirestartrGithubOrgWebhook: {
     module:

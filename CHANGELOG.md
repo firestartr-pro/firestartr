@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.3.2](https://github.com/firestartr-pro/firestartr/compare/v3.3.1...v3.3.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* gh_provisioner - pin github-team and github-membership v0.2.1 ([ae3b34e](https://github.com/firestartr-pro/firestartr/commit/ae3b34e3867090d91ab1ac3015bb5c6df9ccc5d8))
+* **gh_provisioner:** pin github-team and github-membership v0.2.1 ([ae3b34e](https://github.com/firestartr-pro/firestartr/commit/ae3b34e3867090d91ab1ac3015bb5c6df9ccc5d8))
+
+## [3.3.1](https://github.com/firestartr-pro/firestartr/compare/v3.3.0...v3.3.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **operator:** route every Kubernetes API call through the request limiter ([#357](https://github.com/firestartr-pro/firestartr/issues/357)) ([c67ada1](https://github.com/firestartr-pro/firestartr/commit/c67ada1c4a27a3544f4a504575fb8518433985b9))
+* **operator:** send Lease times as MicroTime so the leader can renew ([#351](https://github.com/firestartr-pro/firestartr/issues/351)) ([9b89a27](https://github.com/firestartr-pro/firestartr/commit/9b89a27584c01564f7f72ceea5f6bf4f99f6b5b7)), closes [#350](https://github.com/firestartr-pro/firestartr/issues/350)
+
 ## [3.3.0](https://github.com/firestartr-pro/firestartr/compare/v3.2.0...v3.3.0) (2026-12-07)
 
 

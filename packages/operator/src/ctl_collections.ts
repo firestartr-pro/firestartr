@@ -3,6 +3,7 @@ import { getConnection } from './ctl';
 import * as k8s from '@kubernetes/client-node';
 
 import log from './logger';
+import { withK8sApi } from './utils/api-call';
 
 // generator function to traverse elements
 // it is async and iterable
@@ -31,14 +32,16 @@ export async function* traverseCRCollection<T = any>(
     const apiPaths = `/apis/${apiGroup}/${apiVersion}/namespaces/${namespace}/${pluralKind}`;
 
     do {
-      const res = await k8sApi.listNamespacedCustomObject({
-        group: apiGroup,
-        version: apiVersion,
-        namespace,
-        plural: pluralKind,
-        _continue: continueToken,
-        limit,
-      });
+      const res = await withK8sApi(`list ${namespace}/${pluralKind}`, () =>
+        k8sApi.listNamespacedCustomObject({
+          group: apiGroup,
+          version: apiVersion,
+          namespace,
+          plural: pluralKind,
+          _continue: continueToken,
+          limit,
+        }),
+      );
 
       const body = res as any;
       const items: T[] = body.items || [];

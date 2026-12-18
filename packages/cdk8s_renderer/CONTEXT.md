@@ -115,3 +115,15 @@ The chart resolves references and produces a
 pass. The `org_secrets` object also contains `codespaces` and `dependabot` sections
 with identical structure.
 _Avoid_: org secrets, github secrets
+
+**Virtual `<org>-all` group**:
+The `GroupClaim` named `<org>-all` that the renderer creates for every org
+instead of reading it from the claims repository. It renders a
+`FirestartrGithubGroup` that declares no members, by design: membership in the
+`<org>-all` GitHub team is managed only by `FirestartrGithubMembership` (see
+**`<org>-all` relationship** in the
+[gh_provisioner glossary](../gh_provisioner/CONTEXT.md)). Giving the virtual
+group members would put the same team membership in two Terraform states. The
+rule covers GitHub team membership; the catalog `Group` for `<org>-all` is empty
+too because it reads the same claim.
+_Avoid_: all group, everyone group

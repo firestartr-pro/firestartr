@@ -30,6 +30,8 @@ function response(ok: boolean, statusText: string, body: any, status = 200) {
     ok,
     status,
     statusText,
+    headers: new Headers(),
+    text: jest.fn(async () => JSON.stringify(body)),
     json: jest.fn(async () => body),
   };
 }

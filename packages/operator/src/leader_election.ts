@@ -63,11 +63,14 @@ async function tryAcquireOrRenewLease(
       throw new LeaseAcquisitionError('Lease already acquired by another pod');
     }
 
-    lease.spec.acquireTime =
-      new Date().toISOString() as unknown as client.V1MicroTime;
+    // Lease times are MicroTime: the API server rejects anything but six
+    // fractional digits. V1MicroTime serializes them; a Date ISO string has
+    // only three and is refused with a 400.
+    const now = new client.V1MicroTime();
 
-    lease.spec.renewTime =
-      new Date().toISOString() as unknown as client.V1MicroTime;
+    lease.spec.acquireTime = now;
+
+    lease.spec.renewTime = now;
 
     lease.spec.leaseDurationSeconds = 30;
 

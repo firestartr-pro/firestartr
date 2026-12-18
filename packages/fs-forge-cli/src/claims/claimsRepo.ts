@@ -6,6 +6,7 @@ import { KIND_REGISTRY } from './kindRegistry.js';
 import { isNotFoundError } from '../github/api.js';
 
 import type { ClaimsMap, ResolvedClaim } from './claimsMap.js';
+import type { KindHydration } from './kindRegistry.js';
 import type { GitHubApi, RepoRef } from '../github/api.js';
 import type { AuditTrail } from '../mutations/auditIssue.js';
 
@@ -226,6 +227,51 @@ export async function dispatchUnprovision(
     url: `https://github.com/${repo.ref.owner}/${repo.ref.repo}/actions/workflows/unprovision-claim.yaml`,
     correlationId,
     workflowId: 'unprovision-claim.yaml',
+    branch: defaultBranch,
+  };
+}
+
+/**
+ * Workflow inputs for a kind's hydration: `kind` is the full claim kind and
+ * `name` the claim name, plus a fresh correlation id the workflow reuses as its
+ * run name so the dispatch can be polled.
+ */
+export function hydrationInputs(
+  hydration: KindHydration,
+  input: { kind: string; name: string; correlationId: string },
+): Record<string, string> {
+  return {
+    ...Object.fromEntries(
+      hydration.inputs.map((key) => [
+        key,
+        key === 'kind' ? input.kind : input.name,
+      ]),
+    ),
+    correlationId: input.correlationId,
+  };
+}
+
+export async function dispatchHydration(
+  repo: ClaimsRepo,
+  input: { hydration: KindHydration; kind: string; name: string },
+): Promise<WorkflowDispatch> {
+  const correlationId = randomUUID();
+  const defaultBranch = await repo.api.getDefaultBranch(repo.ref);
+
+  await repo.api.dispatchWorkflow(repo.ref, {
+    workflowId: input.hydration.workflow,
+    gitRef: defaultBranch,
+    inputs: hydrationInputs(input.hydration, {
+      kind: input.kind,
+      name: input.name,
+      correlationId,
+    }),
+  });
+
+  return {
+    url: `https://github.com/${repo.ref.owner}/${repo.ref.repo}/actions/workflows/${input.hydration.workflow}`,
+    correlationId,
+    workflowId: input.hydration.workflow,
     branch: defaultBranch,
   };
 }

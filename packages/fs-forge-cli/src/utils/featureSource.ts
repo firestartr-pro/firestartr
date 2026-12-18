@@ -216,9 +216,22 @@ export function createFeatureSource(source: string): FeatureSource {
     return { features: index.features };
   }
 
+  /**
+   * The published version history of a Feature. A Feature the source does not
+   * have surfaces here, since a pinned version and a ref pin both skip the
+   * index: `featureIsAbsent` keeps a missing source root on its own error.
+   */
   async function readFeatureVersions(name: string): Promise<FeatureVersion[]> {
     const featureName = validateSegment(name, 'feature name');
-    const versions = await readJson(root, `${featureName}/versions.json`);
+    let versions: unknown;
+    try {
+      versions = await readJson(root, `${featureName}/versions.json`);
+    } catch (error) {
+      if (await featureIsAbsent(error)) {
+        throw new Error(`Unknown Feature: ${featureName}`);
+      }
+      throw error;
+    }
     if (!Array.isArray(versions) || !versions.every(isFeatureVersion)) {
       throw new Error(`Malformed version history for feature ${featureName}`);
     }
@@ -227,10 +240,8 @@ export function createFeatureSource(source: string): FeatureSource {
 
   /**
    * True when a failed version-history read means the Feature is absent, not
-   * that the source is. A pinned version skips the index, so this is where a
-   * Feature the source does not have surfaces. An HTTP 404 is the server
-   * answering; a local ENOENT could also be a missing source root, which keeps
-   * its own error.
+   * that the source is. An HTTP 404 is the server answering; a local ENOENT
+   * could also be a missing source root, which keeps its own error.
    */
   async function featureIsAbsent(error: unknown): Promise<boolean> {
     if (!(error instanceof FeatureSourceReadError) || !error.notFound) {
@@ -250,15 +261,7 @@ export function createFeatureSource(source: string): FeatureSource {
   ): Promise<Record<string, unknown>> {
     const featureName = validateSegment(name, 'feature name');
     const featureVersion = validateSegment(version, 'feature version');
-    let versions: FeatureVersion[];
-    try {
-      versions = await readFeatureVersions(featureName);
-    } catch (error) {
-      if (await featureIsAbsent(error)) {
-        throw new Error(`Unknown Feature: ${featureName}`);
-      }
-      throw error;
-    }
+    const versions = await readFeatureVersions(featureName);
     const versionEntry = versions.find(
       (entry) => entry.version === featureVersion,
     );

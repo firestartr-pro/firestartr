@@ -46,7 +46,66 @@ describe('resolveFeatureSchema', () => {
         type: 'boolean',
         description: 'Arg only release_please 1.8.1 accepts',
       },
+      setting: {
+        type: 'string',
+        description: 'Arg whose type changed in release_please 2.0.0',
+      },
     });
+  });
+
+  it('resolves the version a release-tag ref names', async () => {
+    const schema = await resolveFeatureSchema(
+      RELEASED_SOURCE,
+      'release_please',
+      {ref: 'release_please-v1.8.1'},
+    );
+
+    expect(schema.version).toBe('1.8.1');
+  });
+
+  it('resolves a moving major ref to the highest published version', async () => {
+    const older = await resolveFeatureSchema(
+      RELEASED_SOURCE,
+      'release_please',
+      {ref: 'release_please-v1'},
+    );
+    const current = await resolveFeatureSchema(
+      RELEASED_SOURCE,
+      'release_please',
+      {ref: 'release_please-v2'},
+    );
+
+    expect(older.version).toBe('1.8.1');
+    expect(current.version).toBe('2.0.0');
+  });
+
+  it('rejects a ref that is not a release tag of the Feature', async () => {
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, 'release_please', {ref: 'main'}),
+    ).rejects.toThrow(
+      'Feature release_please: ref main has no published schema',
+    );
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, 'release_please', {ref: '3f2a8c1'}),
+    ).rejects.toThrow(
+      'Feature release_please: ref 3f2a8c1 has no published schema',
+    );
+  });
+
+  it('rejects a release tag whose version was never published', async () => {
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, 'release_please', {
+        ref: 'release_please-v9.9.9',
+      }),
+    ).rejects.toThrow(
+      'Feature release_please: ref release_please-v9.9.9 has no published schema',
+    );
+  });
+
+  it('reports a Feature the source lacks as unknown, ref or not', async () => {
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, 'nope', {ref: 'nope-v1'}),
+    ).rejects.toThrow('Unknown Feature: nope');
   });
 
   it('rejects an invalid Feature name before reading the index', async () => {

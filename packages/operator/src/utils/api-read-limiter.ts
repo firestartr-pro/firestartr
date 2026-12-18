@@ -45,7 +45,15 @@ export const apiReadSemaphore = new Semaphore(
 
 let _peakConcurrentApiCalls = 0;
 
-export async function withApiReadSlot<T>(read: () => Promise<T>): Promise<T> {
+/**
+ * Run one Kubernetes API request while holding a slot of the shared limiter.
+ *
+ * Every API request the operator makes, read or write, must go through here
+ * (usually via `apiFetch` / `withK8sApi` in `./api-call`). Wrap a single
+ * request, never a function that makes several: a function that holds a slot
+ * while waiting for another one deadlocks once every slot is taken.
+ */
+export async function withApiSlot<T>(call: () => Promise<T>): Promise<T> {
   await apiReadSemaphore.acquire();
 
   const current = apiReadSemaphore.current;
@@ -54,11 +62,14 @@ export async function withApiReadSlot<T>(read: () => Promise<T>): Promise<T> {
   }
 
   try {
-    return await read();
+    return await call();
   } finally {
     apiReadSemaphore.release();
   }
 }
+
+/** @deprecated The limiter covers every API call now. Use {@link withApiSlot}. */
+export const withApiReadSlot = withApiSlot;
 
 export function getPeakConcurrentApiCalls(): number {
   return _peakConcurrentApiCalls;

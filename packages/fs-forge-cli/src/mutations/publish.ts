@@ -114,6 +114,7 @@ export async function publishClaimAndWait(
     claimType: kind,
     claimName: name,
     label: 'Provisioning',
+    action: 'Provision',
     extra: audit?.result(),
     ...(presentation ? { presentation } : {}),
     ...(hasPollOverrides

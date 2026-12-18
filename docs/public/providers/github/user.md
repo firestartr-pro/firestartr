@@ -43,8 +43,10 @@ providers:
 
 ## Behavior
 
-The entity always adds the member to the `<org>-all` team with role `member`,
-independent of the organization `role`. It discovers that team by calling the
+The entity always adds the member to the `<org>-all` team, independent of the
+organization `role`. The team role is `member`; the module declares it as
+`maintainer` for organization `admin`s, because GitHub always reports
+organization owners as team maintainers. It discovers that team by calling the
 GitHub API (`getTeamInfo(<org>-all, <org>)`); a 404 produces an actionable error
 naming the claim, user, and org. The membership relation therefore always exists
 even when the org role is `member`.
@@ -60,5 +62,6 @@ even when the org role is `member`.
 
 - Resource loading requires a live GitHub all-team lookup, including for
   plan/import-oriented loads. The claim cannot be synthesized from the CR alone.
-- The `<org>-all` relation is always added with role `member`, even for
-  organization admins.
+- The `<org>-all` relation uses role `member`, or `maintainer` for organization
+  admins. Declaring `member` for an owner would produce a perpetual
+  `maintainer -> member` diff.

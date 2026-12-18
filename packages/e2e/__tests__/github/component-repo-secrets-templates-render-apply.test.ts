@@ -7,7 +7,8 @@
  * and the value reaches the GitHub repository Actions secret. ExternalSecrets
  * is not run: a plain Secret holds the composed value ESO would produce.
  *
- * Setup: destroys stale fixture CRs.
+ * Setup: destroys stale fixture CRs, except the default group, which
+ * ensureDefaultGroup reuses or recreates.
  *
  * Test:
  * 1. Create and apply a plain Secret with the composed value under key
@@ -91,6 +92,7 @@ describe('Claim Render Local Component Repository Secrets Templates E2E', () => 
     await destroyFixtureResources(client, client.getPrefix(), fixtures, {
       logPrefix: 'repo-secrets-tpl',
       strict: true,
+      keepDefaultGroup: true,
     });
   }, LOCAL_RENDER_APPLY_TEST_TIMEOUT_MS);
 

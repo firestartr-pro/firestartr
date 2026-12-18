@@ -7,6 +7,7 @@ import { isKubernetesNotFoundError } from './status';
 import createCrdMonitor from './crdMonitor';
 import { logActivity } from './activity-log';
 import { isPlanMode } from './plan-mode/config';
+import { withK8sApi } from './utils/api-call';
 
 /**
  * Execute the callbacks for each item in the store
@@ -41,7 +42,9 @@ export async function observe(
     try {
       const apix = kc.makeApiClient(k8s.ApiextensionsV1Api);
       const name = `${plural}.${apiGroup}`;
-      const crdResp = await (apix as any).readCustomResourceDefinition(name);
+      const crdResp = await withK8sApi<any>(`read CRD ${name}`, () =>
+        (apix as any).readCustomResourceDefinition(name),
+      );
       const crdBody = crdResp?.body ?? crdResp;
       const versions: Array<any> = crdBody?.spec?.versions || [];
       apiVersion =
@@ -64,22 +67,25 @@ export async function observe(
         ? `/apis/${apiGroup}/${apiVersion}/${plural}`
         : `/apis/${apiGroup}/${apiVersion}/namespaces/${namespace}/${plural}`;
 
-    const listFn = () => {
-      if (scope === 'Cluster') {
-        return k8sApi.listClusterCustomObject({
+    // Only the list goes through the limiter: the watch the informer opens
+    // afterwards is one long-lived connection and must not hold a slot.
+    const listFn = () =>
+      withK8sApi(`list ${plural}`, () => {
+        if (scope === 'Cluster') {
+          return k8sApi.listClusterCustomObject({
+            group: apiGroup,
+            version: apiVersion,
+            plural,
+          } as any);
+        }
+
+        return k8sApi.listNamespacedCustomObject({
           group: apiGroup,
           version: apiVersion,
+          namespace,
           plural,
         } as any);
-      }
-
-      return k8sApi.listNamespacedCustomObject({
-        group: apiGroup,
-        version: apiVersion,
-        namespace,
-        plural,
-      } as any);
-    };
+      });
 
     const informer = k8s.makeInformer(kc, apiPaths, listFn as any);
 
