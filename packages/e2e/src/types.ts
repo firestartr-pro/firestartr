@@ -314,6 +314,10 @@ export interface GhApi {
   // Read the current organization settings for the current org.
   getOrgSettings: () => Promise<GhOrgSettings>;
 
+  // Read the organization payload exactly as GitHub returns it (snake_case
+  // keys), for snapshotting settings that GhOrgSettings does not model.
+  getRawOrgSettings: () => Promise<Record<string, unknown>>;
+
   // Find a single organization ruleset by name, with its rules and conditions.
   findOrgRulesetByName: (name: string) => Promise<GhOrgRuleset | null>;
 
@@ -480,6 +484,7 @@ export interface GhOrgSettings {
   description: string | null;
   company: string | null;
   hasOrganizationProjects: boolean | null;
+  webCommitSignoffRequired: boolean | null;
 }
 
 // Subset of a GitHub organization ruleset that e2e assertions read back.
