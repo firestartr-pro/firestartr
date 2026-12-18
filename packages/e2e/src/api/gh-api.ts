@@ -416,6 +416,15 @@ export function createGhApi(state: E2EState): GhApi {
         description: asStringOrNull(info.description),
         company: asStringOrNull(info.company),
         hasOrganizationProjects: asBoolOrNull(info.has_organization_projects),
+        webCommitSignoffRequired: asBoolOrNull(
+          info.web_commit_signoff_required,
+        ),
+      };
+    },
+
+    async getRawOrgSettings(): Promise<Record<string, unknown>> {
+      return {
+        ...((await github.org.getOrgInfo(state.org)) as RawOrgSettings),
       };
     },
 

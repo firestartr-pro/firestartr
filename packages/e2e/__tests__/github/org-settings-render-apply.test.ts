@@ -16,10 +16,94 @@ import {
   pollUntil,
 } from '../../src/utils/async-control';
 
-import type { GhOrgSettings } from '../../src/types';
+import type {
+  GhOrgSettings,
+  JsonPatchOperation,
+  JsonValue,
+} from '../../src/types';
 
 const ORG_SETTINGS_FIXTURE = 'orgsettings-a';
 const ORG_SETTINGS_READ_BACK_INTERVAL_MS = 5000;
+
+// Settings the fixture sets that this test does not assert on. Destroying the
+// CR does not revert them on GitHub, so the claim is patched to the values the
+// org already has: applying it changes none of them, and nothing is left
+// behind. Same field list and null handling as the importer's
+// OrgSettingsGithubDecanter. billing_email and web_commit_signoff_required
+// are handled separately below.
+const PRESERVED_ORG_SETTINGS = [
+  'twitter_username',
+  'blog',
+  'email',
+  'location',
+  'has_repository_projects',
+  'default_repository_permission',
+  'members_can_create_repositories',
+  'members_can_create_public_repositories',
+  'members_can_create_private_repositories',
+  'members_can_create_internal_repositories',
+  'members_can_create_pages',
+  'members_can_create_public_pages',
+  'members_can_create_private_pages',
+  'members_can_fork_private_repositories',
+  'advanced_security_enabled_for_new_repositories',
+  'dependabot_alerts_enabled_for_new_repositories',
+  'dependabot_security_updates_enabled_for_new_repositories',
+  'dependency_graph_enabled_for_new_repositories',
+  'secret_scanning_enabled_for_new_repositories',
+  'secret_scanning_push_protection_enabled_for_new_repositories',
+] as const;
+
+type OrgSettingsSnapshot = Partial<
+  Record<(typeof PRESERVED_ORG_SETTINGS)[number], unknown>
+>;
+
+function snapshotOrgSettings(
+  raw: Record<string, unknown>,
+): OrgSettingsSnapshot {
+  const snapshot: OrgSettingsSnapshot = {};
+
+  for (const key of PRESERVED_ORG_SETTINGS) {
+    const value = raw[key];
+    if (value !== undefined && value !== null) {
+      snapshot[key] = value;
+    }
+  }
+
+  return snapshot;
+}
+
+// Pin each preserved field to its current value. A field GitHub did not
+// return (null, e.g. no twitter_username, or internal repos on a non-enterprise
+// org) is removed from the claim, so Terraform does not manage it at all.
+function buildPreserveSnapshotPatches(
+  snapshot: OrgSettingsSnapshot,
+): JsonPatchOperation[] {
+  return PRESERVED_ORG_SETTINGS.map((key) =>
+    key in snapshot
+      ? {
+          op: 'replace' as const,
+          path: `/providers/github/${key}`,
+          value: snapshot[key] as JsonValue,
+        }
+      : { op: 'remove' as const, path: `/providers/github/${key}` },
+  );
+}
+
+function snapshotDrift(
+  snapshot: OrgSettingsSnapshot,
+  raw: Record<string, unknown>,
+): Record<string, { expected: unknown; actual: unknown }> {
+  const drift: Record<string, { expected: unknown; actual: unknown }> = {};
+
+  for (const [key, expected] of Object.entries(snapshot)) {
+    if (raw[key] !== expected) {
+      drift[key] = { expected, actual: raw[key] ?? null };
+    }
+  }
+
+  return drift;
+}
 
 function orgSettingsMatch(
   settings: GhOrgSettings,
@@ -28,15 +112,16 @@ function orgSettingsMatch(
   return (
     settings.description === expectedDescription &&
     settings.company === 'Prefapp' &&
-    settings.hasOrganizationProjects === true
+    settings.hasOrganizationProjects === true &&
+    settings.webCommitSignoffRequired === false
   );
 }
 
-async function getOrgSettingsWithRetryableErrors(
-  client: E2EApi,
-): Promise<GhOrgSettings> {
+async function withRetryableGitHubErrors<T>(
+  read: () => Promise<T>,
+): Promise<T> {
   try {
-    return await client.gh.getOrgSettings();
+    return await read();
   } catch (error) {
     if (isRetryableGitHubError(error)) {
       throw createRetryableError(error);
@@ -46,14 +131,28 @@ async function getOrgSettingsWithRetryableErrors(
   }
 }
 
+function getOrgSettingsWithRetryableErrors(
+  client: E2EApi,
+): Promise<GhOrgSettings> {
+  return withRetryableGitHubErrors(() => client.gh.getOrgSettings());
+}
+
+function getRawOrgSettingsWithRetryableErrors(
+  client: E2EApi,
+): Promise<Record<string, unknown>> {
+  return withRetryableGitHubErrors(() => client.gh.getRawOrgSettings());
+}
+
 // GitHub org settings are a per-org singleton (one FirestartrGithubOrganization-
-// Settings per org). This suite runs against the `firestartr-e2e` org, so
-// applying then destroying the singleton is safe and no snapshot/restore is
-// needed. Note that destroying it does NOT revert the values on GitHub: the
-// last applied settings stay on the org, so the fixture is patched below to
-// keep anything that breaks other e2e resources turned off. Create, then
-// delete, must be one serialized lifecycle: both fight over the same
-// github_organization_settings resource.
+// Settings per org). This suite runs against the `firestartr-e2e` org.
+// Destroying the singleton does NOT revert the values on GitHub: the last
+// applied settings stay on the org and affect every later e2e run. So the
+// claim only changes the asserted cosmetic fields (description, company,
+// has_organization_projects); every other setting is pinned to a snapshot of
+// the org taken before the apply, and sign-off is forced off. Patching instead
+// of restoring in afterAll means a crash mid-test cannot leave anything behind.
+// Create, then delete, must be one serialized lifecycle: both fight over the
+// same github_organization_settings resource.
 describe('Claim Render Local Org Settings E2E', () => {
   let client: E2EApi;
   let crPath = '';
@@ -102,8 +201,9 @@ describe('Claim Render Local Org Settings E2E', () => {
       // Since 2026-12-04 GitHub rejects (422) a billing_email that is not a
       // verified billing contact, so the fixture placeholder cannot be sent.
       // Re-sending the address the org already has is accepted.
-      const { billingEmail } = await pollUntil(
-        () => getOrgSettingsWithRetryableErrors(client),
+      // The same read is the snapshot of every preserved setting.
+      const rawBefore = await pollUntil(
+        () => getRawOrgSettingsWithRetryableErrors(client),
         {
           timeoutMs: WAIT_FOR_CR_TIMEOUT_SECONDS * 1000,
           intervalMs: ORG_SETTINGS_READ_BACK_INTERVAL_MS,
@@ -111,6 +211,11 @@ describe('Claim Render Local Org Settings E2E', () => {
           shouldRetryError: isRetryableError,
         },
       );
+      const billingEmail =
+        typeof rawBefore.billing_email === 'string'
+          ? rawBefore.billing_email
+          : null;
+      const snapshot = snapshotOrgSettings(rawBefore);
       if (!billingEmail) {
         throw new Error(
           'Cannot read the org billing_email; the claim needs the address the org already has (see issue #364)',
@@ -118,10 +223,11 @@ describe('Claim Render Local Org Settings E2E', () => {
       }
 
       // org and provider name are auto-patched from the claim taxonomy; the
-      // billing email, the sentinel description and the sign-off override need
-      // explicit patches.
+      // billing email, the sentinel description, the sign-off override and the
+      // snapshot of the preserved settings need explicit patches.
       const rendered = await client.claims.renderLocally(ORG_SETTINGS_FIXTURE, {
         patches: [
+          ...buildPreserveSnapshotPatches(snapshot),
           {
             op: 'replace',
             path: '/providers/github/billing_email',
@@ -138,6 +244,8 @@ describe('Claim Render Local Org Settings E2E', () => {
             // every repository apply fails with 422 "Commit signoff is
             // enforced by the organization and cannot be disabled", because
             // github_repository always sends web_commit_signoff_required=false.
+            // Forced off rather than snapshotted, so a run also repairs an org
+            // left with sign-off on.
             op: 'replace',
             path: '/providers/github/web_commit_signoff_required',
             value: false,
@@ -181,12 +289,32 @@ describe('Claim Render Local Org Settings E2E', () => {
       expect(settings.description).toBe(description);
       expect(settings.company).toBe('Prefapp');
       expect(settings.hasOrganizationProjects).toBe(true);
+      expect(settings.webCommitSignoffRequired).toBe(false);
 
-      // Delete: deleteCr waits for the finalizer / terraform destroy to finish,
-      // which is the delete assertion. Org settings can never be "gone" from
-      // GitHub, so there is no remote-absence check.
+      // Delete: deleteCr waits for the finalizer / terraform destroy to finish.
+      // Org settings can never be "gone" from GitHub, so instead check what
+      // destroy leaves on the org: sign-off still off, and every preserved
+      // setting still at its snapshot value.
       await client.k8s.deleteCr(crPath, WAIT_FOR_CR_TIMEOUT_SECONDS);
       crPath = '';
+
+      const rawAfter = await pollUntil(
+        () => getRawOrgSettingsWithRetryableErrors(client),
+        {
+          timeoutMs: WAIT_FOR_CR_TIMEOUT_SECONDS * 1000,
+          intervalMs: ORG_SETTINGS_READ_BACK_INTERVAL_MS,
+          isDone: (current) =>
+            current.web_commit_signoff_required === false &&
+            Object.keys(snapshotDrift(snapshot, current)).length === 0,
+          shouldRetryError: isRetryableError,
+          createTimeoutError: (last) =>
+            new Error(
+              `Org settings left changed after destroy. Sign-off: ${JSON.stringify(last?.web_commit_signoff_required ?? null)}, drift from snapshot: ${JSON.stringify(last ? snapshotDrift(snapshot, last) : null)}`,
+            ),
+        },
+      );
+      expect(rawAfter.web_commit_signoff_required).toBe(false);
+      expect(snapshotDrift(snapshot, rawAfter)).toEqual({});
     },
     LOCAL_RENDER_APPLY_TEST_TIMEOUT_MS,
   );
