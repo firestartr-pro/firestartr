@@ -450,6 +450,51 @@ describe('Workflow value verification orchestration', () => {
     expect(result.runId).toBe(9002);
   });
 
+  it.each([
+    [
+      'a 502 response',
+      Object.assign(new Error('Bad Gateway'), { status: 502 }),
+    ],
+    [
+      'a 429 response',
+      Object.assign(new Error('Too Many Requests'), { status: 429 }),
+    ],
+  ])(
+    'retries the dispatch after %s and passes once accepted',
+    async (_label, transientError) => {
+      let dispatchCalls = 0;
+      githubMock.workflow.triggerWorkflow.mockImplementation(
+        async (
+          _org: string,
+          _repo: string,
+          _workflowId: number,
+          _ref: string,
+          inputs: Record<string, string>,
+        ) => {
+          dispatchCalls += 1;
+          if (dispatchCalls === 1) {
+            throw transientError;
+          }
+          dispatched.push({ runId: 1001, inputs });
+        },
+      );
+      correlateWithLatestDispatch();
+      githubMock.workflow.waitForWorkflowCompletion.mockResolvedValue(
+        completedRun(9002),
+      );
+
+      const verification = await prepareWorkflowVerification(PREPARE_OPTIONS);
+      const result = await verifyValueViaWorkflow(verification, {
+        ...VALUE_CHECK,
+        inputValues: EXPECTED_INPUTS,
+      });
+
+      expect(githubMock.workflow.triggerWorkflow).toHaveBeenCalledTimes(2);
+      expect(dispatched).toHaveLength(1);
+      expect(result.runId).toBe(9002);
+    },
+  );
+
   it('fails with the repo, workflow id, path and waited time when 404 persists until the deadline', async () => {
     githubMock.workflow.triggerWorkflow.mockRejectedValue(
       Object.assign(new Error('Not Found'), { status: 404 }),
@@ -482,6 +527,53 @@ describe('Workflow value verification orchestration', () => {
       githubMock.workflow.waitForWorkflowCompletion,
     ).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'a 500 response',
+      Object.assign(new Error('Internal Server Error'), { status: 500 }),
+      /Internal Server Error/,
+    ],
+    [
+      'a 429 response',
+      Object.assign(new Error('Too Many Requests'), { status: 429 }),
+      /Too Many Requests/,
+    ],
+    ['a network error', new Error('socket hang up'), /socket hang up/],
+  ])(
+    'reports the last %s instead of the 404 diagnosis when the dispatch times out',
+    async (_label, lastError, expectedMessage) => {
+      githubMock.workflow.triggerWorkflow.mockRejectedValue(lastError);
+
+      const verification = await prepareWorkflowVerification({
+        ...PREPARE_OPTIONS,
+        timeoutMs: 30,
+      });
+      let failure: Error | undefined;
+      try {
+        await verifyValueViaWorkflow(verification, {
+          ...VALUE_CHECK,
+          inputValues: EXPECTED_INPUTS,
+        });
+      } catch (error) {
+        failure = error as Error;
+      }
+
+      expect(
+        githubMock.workflow.triggerWorkflow.mock.calls.length,
+      ).toBeGreaterThan(1);
+      expect(failure?.message).toMatch(/Timed out after \d+ms/);
+      expect(failure?.message).toContain('org-a/repo-a');
+      expect(failure?.message).toContain('workflow 77');
+      expect(failure?.message).toContain(WORKFLOW_REPO_PATH);
+      expect(failure?.message).toMatch(expectedMessage);
+      expect(failure?.message).not.toContain('still not dispatchable');
+      expect(failure?.message).not.toContain('actions: write');
+      expect(
+        githubMock.workflow.waitForWorkflowCompletion,
+      ).not.toHaveBeenCalled();
+    },
+  );
 
   it('fails after one call when the dispatch returns 403', async () => {
     const forbidden = Object.assign(new Error('Forbidden'), { status: 403 });
