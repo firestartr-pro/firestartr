@@ -137,6 +137,18 @@ async function retryTransientGitHubProbe<T>(
   }
 }
 
+function getDispatchStatusCode(error: unknown): number | undefined {
+  const status = getStatusCode(error as { status?: number });
+  if (status === 404) {
+    return status;
+  }
+
+  const responseStatus = (
+    error as { response?: { status?: unknown } } | null | undefined
+  )?.response?.status;
+  return responseStatus === 404 ? 404 : status;
+}
+
 async function dispatchWorkflowOnce(
   verification: WorkflowVerification,
   inputs: Record<string, string>,
@@ -155,10 +167,7 @@ async function dispatchWorkflowOnce(
     // no run was created and retrying cannot double-dispatch. Transient
     // GitHub errors keep the same retry rules as other probes; every other
     // status (401, 403, 422, ...) propagates immediately.
-    if (
-      getStatusCode(error as { status?: number }) === 404 ||
-      isRetryableGitHubError(error)
-    ) {
+    if (getDispatchStatusCode(error) === 404 || isRetryableGitHubError(error)) {
       throw createRetryableError(error);
     }
 
@@ -356,7 +365,7 @@ export async function verifyValueViaWorkflow(
           `Timed out after ${Date.now() - startedAt}ms waiting for GitHub to ` +
           `accept a workflow_dispatch for workflow ${verification.workflowId} ` +
           `(${workflowPath}) in ${verification.org}/${verification.repoName}`;
-        const status = getStatusCode(lastDispatchError as { status?: number });
+        const status = getDispatchStatusCode(lastDispatchError);
 
         if (status === 404) {
           return new Error(
