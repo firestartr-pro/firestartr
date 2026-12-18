@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import github from 'github';
 import type { WorkflowCompletionResult } from 'github';
+import { getStatusCode } from '../errors/status-code';
 import { resolveE2eFixturesPath } from '../fixtures-path';
 import {
   createRetryableError,
@@ -129,6 +130,44 @@ async function retryTransientGitHubProbe<T>(
     return await probe();
   } catch (error) {
     if (isRetryableGitHubError(error)) {
+      throw createRetryableError(error);
+    }
+
+    throw error;
+  }
+}
+
+function getDispatchStatusCode(error: unknown): number | undefined {
+  const status = getStatusCode(error as { status?: number });
+  if (status === 404) {
+    return status;
+  }
+
+  const responseStatus = (
+    error as { response?: { status?: unknown } } | null | undefined
+  )?.response?.status;
+  return responseStatus === 404 ? 404 : status;
+}
+
+async function dispatchWorkflowOnce(
+  verification: WorkflowVerification,
+  inputs: Record<string, string>,
+): Promise<void> {
+  try {
+    await github.workflow.triggerWorkflow(
+      verification.org,
+      verification.repoName,
+      verification.workflowId,
+      'main',
+      inputs,
+      verification.octokit,
+    );
+  } catch (error) {
+    // A 404 means GitHub listed the workflow before accepting dispatches, so
+    // no run was created and retrying cannot double-dispatch. Transient
+    // GitHub errors keep the same retry rules as other probes; every other
+    // status (401, 403, 422, ...) propagates immediately.
+    if (getDispatchStatusCode(error) === 404 || isRetryableGitHubError(error)) {
       throw createRetryableError(error);
     }
 
@@ -295,22 +334,59 @@ export async function verifyValueViaWorkflow(
   options: VerifyValueViaWorkflowOptions,
 ): Promise<WorkflowVerificationResult> {
   const correlationId = randomUUID();
+  const startedAt = Date.now();
+  const deadlineMs = startedAt + verification.timeoutMs;
+  const workflowPath = workflowRepoPath(verification.workflowFixtureFileName);
 
-  // Dispatched exactly once: failed or timed-out runs surface as test failures
-  // rather than being redispatched automatically.
-  await github.workflow.triggerWorkflow(
-    verification.org,
-    verification.repoName,
-    verification.workflowId,
-    'main',
-    {
-      ...options.inputValues,
-      [options.correlationInputName ?? 'correlation_id']: correlationId,
+  // Dispatched exactly once: a 404 means no run was created, so it is retried
+  // within the same deadline; every successful dispatch is final and failed or
+  // timed-out runs surface as test failures rather than being redispatched.
+  // Keep the last underlying failure so a timeout can diagnose its real cause.
+  let lastDispatchError: unknown;
+  await pollUntil(
+    async () => {
+      try {
+        await dispatchWorkflowOnce(verification, {
+          ...options.inputValues,
+          [options.correlationInputName ?? 'correlation_id']: correlationId,
+        });
+      } catch (error) {
+        lastDispatchError = (error as { cause?: unknown })?.cause ?? error;
+        throw error;
+      }
     },
-    verification.octokit,
+    {
+      timeoutMs: Math.max(deadlineMs - Date.now(), 1),
+      intervalMs: verification.pollIntervalMs,
+      isDone: () => true,
+      shouldRetryError: isRetryableError,
+      createTimeoutError: () => {
+        const timeoutMessage =
+          `Timed out after ${Date.now() - startedAt}ms waiting for GitHub to ` +
+          `accept a workflow_dispatch for workflow ${verification.workflowId} ` +
+          `(${workflowPath}) in ${verification.org}/${verification.repoName}`;
+        const status = getDispatchStatusCode(lastDispatchError);
+
+        if (status === 404) {
+          return new Error(
+            `${timeoutMessage}: either the workflow is still not dispatchable ` +
+              "or the GitHub App token lacks 'actions: write' on the org",
+          );
+        }
+
+        const detail =
+          lastDispatchError instanceof Error
+            ? lastDispatchError.message
+            : String(lastDispatchError);
+        return new Error(
+          `${timeoutMessage}: last dispatch failed` +
+            (status === undefined ? '' : ` with HTTP ${status}`) +
+            `: ${detail}`,
+        );
+      },
+    },
   );
 
-  const deadlineMs = Date.now() + verification.timeoutMs;
   const run = await waitForCorrelatedWorkflowRun(
     verification,
     correlationId,
