@@ -469,7 +469,9 @@ describe('Workflow value verification orchestration', () => {
       failure = error as Error;
     }
 
-    expect(githubMock.workflow.triggerWorkflow.mock.calls.length).toBeGreaterThan(1);
+    expect(
+      githubMock.workflow.triggerWorkflow.mock.calls.length,
+    ).toBeGreaterThan(1);
     expect(failure?.message).toMatch(/Timed out after \d+ms/);
     expect(failure?.message).toContain('org-a/repo-a');
     expect(failure?.message).toContain('workflow 77');
