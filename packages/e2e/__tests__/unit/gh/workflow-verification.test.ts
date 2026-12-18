@@ -528,6 +528,36 @@ describe('Workflow value verification orchestration', () => {
     ).not.toHaveBeenCalled();
   });
 
+  it('treats a 404 reported only under response.status as retryable until the deadline', async () => {
+    githubMock.workflow.triggerWorkflow.mockRejectedValue(
+      Object.assign(new Error('Not Found'), { response: { status: 404 } }),
+    );
+
+    const verification = await prepareWorkflowVerification({
+      ...PREPARE_OPTIONS,
+      timeoutMs: 30,
+    });
+    let failure: Error | undefined;
+    try {
+      await verifyValueViaWorkflow(verification, {
+        ...VALUE_CHECK,
+        inputValues: EXPECTED_INPUTS,
+      });
+    } catch (error) {
+      failure = error as Error;
+    }
+
+    expect(
+      githubMock.workflow.triggerWorkflow.mock.calls.length,
+    ).toBeGreaterThan(1);
+    expect(failure?.message).toMatch(/Timed out after \d+ms/);
+    expect(failure?.message).toContain('still not dispatchable');
+    expect(failure?.message).toContain('actions: write');
+    expect(
+      githubMock.workflow.waitForWorkflowCompletion,
+    ).not.toHaveBeenCalled();
+  });
+
   it.each([
     [
       'a 500 response',
