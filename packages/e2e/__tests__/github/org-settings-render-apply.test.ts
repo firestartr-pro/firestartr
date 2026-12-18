@@ -91,7 +91,7 @@ function buildPreserveSnapshotPatches(
 }
 
 function snapshotDrift(
-  snapshot: OrgSettingsSnapshot,
+  snapshot: Record<string, unknown>,
   raw: Record<string, unknown>,
 ): Record<string, { expected: unknown; actual: unknown }> {
   const drift: Record<string, { expected: unknown; actual: unknown }> = {};
@@ -221,6 +221,14 @@ describe('Claim Render Local Org Settings E2E', () => {
           'Cannot read the org billing_email; the claim needs the address the org already has (see issue #364)',
         );
       }
+      // What destroy must leave untouched. billing_email is checked too: the
+      // provider's destroy writes billing_email = "email@example.com", which
+      // is only harmless while the org already holds that value (GitHub
+      // rejects any other unverified address with 422, failing the destroy).
+      const expectedAfterDestroy: Record<string, unknown> = {
+        ...snapshot,
+        billing_email: billingEmail,
+      };
 
       // org and provider name are auto-patched from the claim taxonomy; the
       // billing email, the sentinel description, the sign-off override and the
@@ -293,8 +301,8 @@ describe('Claim Render Local Org Settings E2E', () => {
 
       // Delete: deleteCr waits for the finalizer / terraform destroy to finish.
       // Org settings can never be "gone" from GitHub, so instead check what
-      // destroy leaves on the org: sign-off still off, and every preserved
-      // setting still at its snapshot value.
+      // destroy leaves on the org: sign-off still off, and billing_email and
+      // every preserved setting still at their snapshot values.
       await client.k8s.deleteCr(crPath, WAIT_FOR_CR_TIMEOUT_SECONDS);
       crPath = '';
 
@@ -305,16 +313,17 @@ describe('Claim Render Local Org Settings E2E', () => {
           intervalMs: ORG_SETTINGS_READ_BACK_INTERVAL_MS,
           isDone: (current) =>
             current.web_commit_signoff_required === false &&
-            Object.keys(snapshotDrift(snapshot, current)).length === 0,
+            Object.keys(snapshotDrift(expectedAfterDestroy, current)).length ===
+              0,
           shouldRetryError: isRetryableError,
           createTimeoutError: (last) =>
             new Error(
-              `Org settings left changed after destroy. Sign-off: ${JSON.stringify(last?.web_commit_signoff_required ?? null)}, drift from snapshot: ${JSON.stringify(last ? snapshotDrift(snapshot, last) : null)}`,
+              `Org settings left changed after destroy. Sign-off: ${JSON.stringify(last?.web_commit_signoff_required ?? null)}, drift from snapshot: ${JSON.stringify(last ? snapshotDrift(expectedAfterDestroy, last) : null)}`,
             ),
         },
       );
       expect(rawAfter.web_commit_signoff_required).toBe(false);
-      expect(snapshotDrift(snapshot, rawAfter)).toEqual({});
+      expect(snapshotDrift(expectedAfterDestroy, rawAfter)).toEqual({});
     },
     LOCAL_RENDER_APPLY_TEST_TIMEOUT_MS,
   );
