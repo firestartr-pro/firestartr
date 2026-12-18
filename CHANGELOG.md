@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.3.3](https://github.com/firestartr-pro/firestartr/compare/v3.3.2...v3.3.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **e2e:** keep org commit sign-off disabled after org-settings test ([#352](https://github.com/firestartr-pro/firestartr/issues/352)) ([64f6caf](https://github.com/firestartr-pro/firestartr/commit/64f6cafe842aed0b07f494dfa86a3cfdf7d71c3c))
+* **fs-forge-cli:** resolve a ref pin's args schema from its published release ([#361](https://github.com/firestartr-pro/firestartr/issues/361)) ([59464c3](https://github.com/firestartr-pro/firestartr/commit/59464c396043b312fa431fac9916ec49c57f618f))
+
 ## [3.3.2](https://github.com/firestartr-pro/firestartr/compare/v3.3.1...v3.3.2) (2026-12-15)
 
 
