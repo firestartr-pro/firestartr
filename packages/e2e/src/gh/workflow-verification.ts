@@ -332,25 +332,49 @@ export async function verifyValueViaWorkflow(
   // Dispatched exactly once: a 404 means no run was created, so it is retried
   // within the same deadline; every successful dispatch is final and failed or
   // timed-out runs surface as test failures rather than being redispatched.
+  // Keep the last underlying failure so a timeout can diagnose its real cause.
+  let lastDispatchError: unknown;
   await pollUntil(
-    () =>
-      dispatchWorkflowOnce(verification, {
-        ...options.inputValues,
-        [options.correlationInputName ?? 'correlation_id']: correlationId,
-      }),
+    async () => {
+      try {
+        await dispatchWorkflowOnce(verification, {
+          ...options.inputValues,
+          [options.correlationInputName ?? 'correlation_id']: correlationId,
+        });
+      } catch (error) {
+        lastDispatchError = (error as { cause?: unknown })?.cause ?? error;
+        throw error;
+      }
+    },
     {
       timeoutMs: Math.max(deadlineMs - Date.now(), 1),
       intervalMs: verification.pollIntervalMs,
       isDone: () => true,
       shouldRetryError: isRetryableError,
-      createTimeoutError: () =>
-        new Error(
+      createTimeoutError: () => {
+        const timeoutMessage =
           `Timed out after ${Date.now() - startedAt}ms waiting for GitHub to ` +
-            `accept a workflow_dispatch for workflow ${verification.workflowId} ` +
-            `(${workflowPath}) in ${verification.org}/${verification.repoName}: ` +
-            'either the workflow is still not dispatchable or the GitHub App ' +
-            "token lacks 'actions: write' on the org",
-        ),
+          `accept a workflow_dispatch for workflow ${verification.workflowId} ` +
+          `(${workflowPath}) in ${verification.org}/${verification.repoName}`;
+        const status = getStatusCode(lastDispatchError as { status?: number });
+
+        if (status === 404) {
+          return new Error(
+            `${timeoutMessage}: either the workflow is still not dispatchable ` +
+              "or the GitHub App token lacks 'actions: write' on the org",
+          );
+        }
+
+        const detail =
+          lastDispatchError instanceof Error
+            ? lastDispatchError.message
+            : String(lastDispatchError);
+        return new Error(
+          `${timeoutMessage}: last dispatch failed` +
+            (status === undefined ? '' : ` with HTTP ${status}`) +
+            `: ${detail}`,
+        );
+      },
     },
   );
 
