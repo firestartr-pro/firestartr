@@ -1,6 +1,6 @@
 import * as k8s from '@kubernetes/client-node';
 import { formatK8sError } from './errors';
-import { getStatusCode, type StatusCodeError } from '../errors/status-code';
+import { classifyError } from '../errors/classify';
 import { isCustomResource } from './crd';
 import { resolveCrHandle } from './cr-handle';
 import { forceDeleteCr } from './force-delete';
@@ -36,7 +36,6 @@ const DEFAULT_DELETE_OPTIONS: NormalizedDeleteOptions = {
   ignoreNotFound: true,
   timeoutSeconds: DEFAULT_FORCE_DELETE_TIMEOUT_SECONDS,
 };
-const UNAUTHORIZED_STATUS_CODE = 401;
 const UNAUTHORIZED_RETRY_ATTEMPTS = 2;
 
 function normalizeDeleteOptions(
@@ -57,8 +56,7 @@ function shouldIgnoreDeleteError(
   ignoreNotFound: boolean,
 ): boolean {
   if (!ignoreNotFound) return false;
-  const status = getStatusCode(err as StatusCodeError);
-  return status === 404 || status === 410;
+  return classifyError(err) === 'gone';
 }
 
 export function createDeleteFunction(
@@ -74,8 +72,7 @@ export function createDeleteFunction(
     return retryAsync(operation, {
       attempts: UNAUTHORIZED_RETRY_ATTEMPTS + 1,
       shouldRetry: (err) => {
-        const statusCode = getStatusCode(err as StatusCodeError);
-        return statusCode === UNAUTHORIZED_STATUS_CODE;
+        return classifyError(err) === 'auth';
       },
       onRetry: (_err, attempt) => {
         common.logger.warn(

@@ -7,7 +7,7 @@ import {
   pollUntil,
   retryAsync,
 } from '../../src/utils/async-control';
-import { isTransientError } from '../../src/utils/transient-errors';
+import { classifyError } from '../../src/errors/classify';
 import { Writable } from 'stream';
 
 // ---------------------------------------------------------------------------
@@ -214,7 +214,7 @@ async function deleteDummyCrs(
   for (const name of names) {
     await retryAsync(() => deleteDummyCr(customObjectsApi, name), {
       attempts: 20,
-      shouldRetry: (err) => isTransientError(err),
+      shouldRetry: (err) => classifyError(err) === 'transient',
       getDelayMs: (_err, attempt) => Math.min(250 * attempt, 2000),
     });
   }
@@ -321,7 +321,7 @@ async function waitForAllCrsProvisioned(
                 };
                 return obj.status?.highPriorityState ?? null;
               } catch (err) {
-                if (isTransientError(err)) {
+                if (classifyError(err) === 'transient') {
                   throw createRetryableError(err);
                 }
                 throw err;
@@ -788,7 +788,7 @@ describeK8sRateLimits(
         for (const name of crNames) {
           await retryAsync(() => createDummyCr(customObjectsApi, name), {
             attempts: 20,
-            shouldRetry: (err) => isTransientError(err),
+            shouldRetry: (err) => classifyError(err) === 'transient',
             getDelayMs: (_err, attempt) => Math.min(250 * attempt, 2000),
           });
         }

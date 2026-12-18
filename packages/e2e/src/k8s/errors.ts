@@ -1,4 +1,5 @@
 import type { K8sApiError } from './types';
+import { FATAL_ERROR } from '../errors/classify';
 import { getStatusCode } from '../errors/status-code';
 
 // Format a Kubernetes API error into a readable string.
@@ -20,7 +21,15 @@ export function formatK8sError(error: K8sApiError): string {
   return `status=${status ?? 'unknown'} message=${message}${bodyText}`;
 }
 
-// Check if an error indicates a resource was not found (404).
-export function shouldRetryRead(error: K8sApiError): boolean {
-  return getStatusCode(error) === 404;
+// Wrap a fatal error with wait context while preserving its HTTP status and
+// marking it explicitly fatal so the shared error classifier keeps seeing it as
+// fatal regardless of the status or message.
+export function wrapFatalK8sError(message: string, error: unknown): Error {
+  const wrapped = new Error(message);
+  const status = getStatusCode(error as K8sApiError);
+  if (status !== undefined) {
+    Object.assign(wrapped, { status });
+  }
+  Object.assign(wrapped, { [FATAL_ERROR]: true });
+  return wrapped;
 }

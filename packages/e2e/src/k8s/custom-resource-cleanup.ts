@@ -2,10 +2,10 @@ import { isCustomResource } from './crd';
 import { resolveCrHandle } from './cr-handle';
 import type { CrHandle } from './cr-handle';
 import { forceDeleteCr } from './force-delete';
-import { getStatusCode } from '../errors/status-code';
+import { classifyError } from '../errors/classify';
 import { waitForResourceDeletion } from './wait';
 
-import type { K8sApiError, K8sResource, KubeConfigProvider } from './types';
+import type { K8sResource, KubeConfigProvider } from './types';
 
 type CleanupContext = {
   kubeConfigProvider: KubeConfigProvider;
@@ -77,8 +77,7 @@ async function listCustomResourcesMatching(
   try {
     return { handle, items: await getItems(handle, namespace) };
   } catch (err) {
-    const statusCode = getStatusCode(err as K8sApiError);
-    if (statusCode === 404 || statusCode === 410) return null;
+    if (classifyError(err) === 'gone') return null;
     throw err;
   }
 }
@@ -115,8 +114,7 @@ async function deleteCustomResourcesMatching(
       try {
         await handle.delete(resolvedNamespace, name);
       } catch (err) {
-        const statusCode = getStatusCode(err as K8sApiError);
-        if (statusCode !== 404 && statusCode !== 410) {
+        if (classifyError(err) !== 'gone') {
           throw new Error(
             `Failed to delete ${resolvedNamespace}/${kind}/${name}: ${
               err instanceof Error ? err.message : String(err)

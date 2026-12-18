@@ -1,7 +1,7 @@
 import * as k8s from '@kubernetes/client-node';
 import { PassThrough } from 'node:stream';
 import { getStatusCode, type StatusCodeError } from '../errors/status-code';
-import { pollUntil } from '../utils/async-control';
+import { pollUntil, shouldRetryPollError } from '../utils/async-control';
 import { JSON_PATCH_HEADERS, STRATEGIC_MERGE_PATCH_HEADERS } from './constants';
 import type { KubeConfigProvider } from './types';
 
@@ -108,7 +108,7 @@ export async function waitForControllerReplicas(
   name: string,
   expected: number,
 ): Promise<void> {
-  const appsApi = getKubeConfig().makeApiClient(k8s.AppsV1Api);
+  let appsApi = getKubeConfig().makeApiClient(k8s.AppsV1Api);
   await pollUntil(
     async () => {
       const deployment = await appsApi.readNamespacedDeployment({
@@ -125,6 +125,13 @@ export async function waitForControllerReplicas(
       intervalMs: 2000,
       isDone: (state) =>
         state.replicas === expected && state.ready === expected,
+      shouldRetryError: (err) =>
+        shouldRetryPollError(err, {
+          retryGone: true,
+          onAuth: () => {
+            appsApi = getKubeConfig().makeApiClient(k8s.AppsV1Api);
+          },
+        }),
       createTimeoutError: (last) =>
         new Error(
           `Timed out waiting for deployment ${name} to reach ${expected} replicas ` +
@@ -139,7 +146,7 @@ export async function waitForControllerRollout(
   namespace: string,
   name: string,
 ): Promise<void> {
-  const appsApi = getKubeConfig().makeApiClient(k8s.AppsV1Api);
+  let appsApi = getKubeConfig().makeApiClient(k8s.AppsV1Api);
   await pollUntil(
     async () => {
       const deployment = await appsApi.readNamespacedDeployment({
@@ -161,6 +168,13 @@ export async function waitForControllerRollout(
         state.observedGeneration >= state.generation &&
         state.updatedReplicas >= state.replicas &&
         state.readyReplicas >= state.replicas,
+      shouldRetryError: (err) =>
+        shouldRetryPollError(err, {
+          retryGone: true,
+          onAuth: () => {
+            appsApi = getKubeConfig().makeApiClient(k8s.AppsV1Api);
+          },
+        }),
       createTimeoutError: (last) =>
         new Error(
           `Timed out waiting for deployment ${name} rollout. ` +

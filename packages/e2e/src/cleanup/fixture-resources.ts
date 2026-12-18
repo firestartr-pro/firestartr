@@ -1,7 +1,7 @@
 import common from 'catalog_common';
+import { classifyError } from '../errors/classify';
 import type { E2EApi } from '../types';
 import { retryAsync } from '../utils/async-control';
-import { isTransientError } from '../utils/transient-errors';
 import {
   buildClaimRef,
   FIRESTARTR_API_VERSION,
@@ -58,7 +58,7 @@ async function runLoggedDeletionStepWithRetry(
 ): Promise<void> {
   await retryAsync(() => runLoggedDeletionStep(logPrefix, label, run), {
     attempts: CLEANUP_STEP_RETRY_ATTEMPTS,
-    shouldRetry: isTransientError,
+    shouldRetry: (err) => classifyError(err) === 'transient',
     getDelayMs: (_err, attempt) => CLEANUP_STEP_RETRY_BACKOFF_MS * attempt,
     onRetry: (err, attempt, delayMs) => {
       common.logger.warn(

@@ -1,4 +1,5 @@
 import common from 'catalog_common';
+import { classifyError } from '../errors/classify';
 
 const RETRYABLE_ERROR = Symbol('retryableError');
 
@@ -41,12 +42,14 @@ export interface PollUntilOptions<T> {
   // Time between each poll attempt in milliseconds
   intervalMs: number;
 
-  // Return true when the condition is met (e.g., resource.status === 'Ready')
+  // Return true when the condition is met (e.g., resource.status === 'Ready').
+  // Errors thrown here propagate immediately; they are not probe failures.
   isDone: (value: T) => boolean;
 
   // Optional: return true to retry a failed probe, false to propagate the error.
   // Use with createRetryableError() for transient errors (network timeouts, 429, 5xx)
-  // that should be retried within the polling window.
+  // that should be retried within the polling window. Only probe() errors reach
+  // this check; isDone() errors always propagate.
   shouldRetryError?: (error: unknown) => boolean;
 
   // Optional: hook called before each retry (for logging, metrics, etc)
@@ -66,6 +69,38 @@ function getErrorMessage(error: unknown): string {
   }
 
   return String(error);
+}
+
+export interface PollErrorPolicyOptions {
+  // Caller decides whether `gone` errors mean "keep waiting" (true) or
+  // "stop" (false, default).
+  retryGone?: boolean;
+
+  // Invoked for `auth` errors so the caller can refresh its client before
+  // retrying. `auth` errors are retried only when this hook is provided.
+  onAuth?: (error: unknown) => void;
+}
+
+// Shared poll policy built on the error classifier: retries `transient`
+// errors by default and stops on `fatal`. `auth` refreshes through the
+// caller's hook and retries; `gone` semantics stay with the caller.
+export function shouldRetryPollError(
+  error: unknown,
+  options: PollErrorPolicyOptions = {},
+): boolean {
+  switch (classifyError(error)) {
+    case 'transient':
+      return true;
+    case 'auth':
+      if (!options.onAuth) return false;
+      options.onAuth(error);
+      return true;
+    case 'gone':
+      return options.retryGone ?? false;
+    case 'fatal':
+    default:
+      return false;
+  }
 }
 
 // Wraps an error to mark it as retryable for pollUntil.
@@ -240,22 +275,13 @@ export async function pollUntil<T>(
       `[pollUntil] attempt #${attempt} | elapsed=${Math.round(elapsed / 1000)}s | remaining=${Math.round(remaining / 1000)}s`,
     );
 
+    let value: T;
     try {
-      const value = await probe();
-      lastValue = value;
-
-      if (options.isDone(value)) {
-        console.log(
-          `[pollUntil] attempt #${attempt} -> DONE after ${Math.round(elapsed / 1000)}s`,
-        );
-        return value;
-      }
-
-      console.log(
-        `[pollUntil] attempt #${attempt} -> condition not met, sleeping ${options.intervalMs}ms`,
-      );
+      value = await probe();
     } catch (error) {
-      const isRetryable = options.shouldRetryError?.(error) ?? false;
+      const isRetryable = options.shouldRetryError
+        ? options.shouldRetryError(error)
+        : shouldRetryPollError(error);
       console.log(
         `[pollUntil] attempt #${attempt} -> error: ${error instanceof Error ? error.message : String(error)} | retryable=${isRetryable}`,
       );
@@ -265,7 +291,22 @@ export async function pollUntil<T>(
       }
 
       await options.onRetryError?.(error, options.intervalMs);
+      await common.generic.sleep(options.intervalMs);
+      continue;
     }
+
+    lastValue = value;
+
+    if (options.isDone(value)) {
+      console.log(
+        `[pollUntil] attempt #${attempt} -> DONE after ${Math.round(elapsed / 1000)}s`,
+      );
+      return value;
+    }
+
+    console.log(
+      `[pollUntil] attempt #${attempt} -> condition not met, sleeping ${options.intervalMs}ms`,
+    );
 
     await common.generic.sleep(options.intervalMs);
   }

@@ -1,7 +1,7 @@
 import common from 'catalog_common';
 import { formatResourceLabel } from './manifests';
 import { formatK8sError } from './errors';
-import { getStatusCode, type StatusCodeError } from '../errors/status-code';
+import { classifyError } from '../errors/classify';
 import { waitForResourceDeletion } from './wait';
 
 import type { CrHandle } from './cr-handle';
@@ -29,8 +29,7 @@ export async function forceDeleteCr(
     try {
       await op();
     } catch (err) {
-      const code = getStatusCode(err as StatusCodeError);
-      if (code !== 404 && code !== 410) {
+      if (classifyError(err) !== 'gone') {
         common.logger.warn(
           `Failed to ${verb} ${label}: ${formatK8sError(err as Error)}`,
         );

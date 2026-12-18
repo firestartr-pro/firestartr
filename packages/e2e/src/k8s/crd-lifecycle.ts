@@ -4,12 +4,9 @@ import path from 'node:path';
 
 import * as k8s from '@kubernetes/client-node';
 import common from 'catalog_common';
-import {
-  createRetryableError,
-  isRetryableError,
-  pollUntil,
-} from '../utils/async-control';
-import { getStatusCode, type StatusCodeError } from '../errors/status-code';
+import { pollUntil, shouldRetryPollError } from '../utils/async-control';
+import { classifyError } from '../errors/classify';
+import { wrapFatalK8sError } from './errors';
 import { expandManifestList, readManifestFile } from './manifests';
 
 import type { K8sResource, KubeConfigProvider } from './types';
@@ -79,10 +76,11 @@ async function collectFirestartrCrdNames(inputPath: string): Promise<string[]> {
 }
 
 async function waitForCrdEstablished(
-  api: k8s.ApiextensionsV1Api,
+  getKubeConfig: KubeConfigProvider,
   crdName: string,
   timeoutMs: number,
 ): Promise<void> {
+  let api = getKubeConfig().makeApiClient(k8s.ApiextensionsV1Api);
   await pollUntil(
     async () => {
       try {
@@ -98,27 +96,29 @@ async function waitForCrdEstablished(
 
         return Boolean(established);
       } catch (err) {
-        const statusCode = getStatusCode(err as StatusCodeError);
-        if (
-          statusCode !== undefined &&
-          statusCode < 500 &&
-          statusCode !== 404
-        ) {
-          throw new Error(
+        if (classifyError(err) === 'fatal') {
+          throw wrapFatalK8sError(
             `Failed to check established condition for CRD ${crdName}: ${
               err instanceof Error ? err.message : String(err)
             }`,
+            err,
           );
         }
 
-        throw createRetryableError(err);
+        throw err;
       }
     },
     {
       timeoutMs,
       intervalMs: DEFAULT_POLL_INTERVAL_MS,
       isDone: (established) => established,
-      shouldRetryError: isRetryableError,
+      shouldRetryError: (err) =>
+        shouldRetryPollError(err, {
+          retryGone: true,
+          onAuth: () => {
+            api = getKubeConfig().makeApiClient(k8s.ApiextensionsV1Api);
+          },
+        }),
       createTimeoutError: () =>
         new Error(
           `Timed out waiting for CRD ${crdName} to become Established after ${timeoutMs}ms`,
@@ -137,10 +137,8 @@ async function waitForCrdsEstablished(
     return;
   }
 
-  const api = getKubeConfig().makeApiClient(k8s.ApiextensionsV1Api);
-
   for (const crdName of names) {
-    await waitForCrdEstablished(api, crdName, timeoutMs);
+    await waitForCrdEstablished(getKubeConfig, crdName, timeoutMs);
   }
 }
 

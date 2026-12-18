@@ -16,6 +16,10 @@ The opt-in large-scale create/delete scenario, excluded from normal and
 push-triggered runs due to GitHub API rate limits.
 _Avoid_: stress test, load test
 
+**Transient error**:
+A cluster or GitHub failure worth retrying (rate limit, server error, network blip, GitHub secondary rate limit), as opposed to a resource being gone, an auth failure, or a fatal error.
+_Avoid_: flaky error, retryable
+
 **Lifecycle view**:
 The created/deleted resource timeline surfaced in e2e diagnostics and the GitHub
 Actions summary.

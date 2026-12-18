@@ -57,6 +57,138 @@ describe('createWaitFunction', () => {
     );
   });
 
+  it('keeps polling through 429, 5xx and network errors until the status is reached', async () => {
+    jest.spyOn(common.logger, 'error').mockImplementation(() => undefined);
+    const read = jest
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 429, message: 'rate limited' })
+      .mockRejectedValueOnce({ statusCode: 503, message: 'unavailable' })
+      .mockRejectedValueOnce(new Error('ECONNRESET'))
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        status: {
+          conditions: [{ type: 'Ready', status: 'True' }],
+        },
+      });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    const result = await waitFor('ConfigMap', 'demo', 'Ready', 30000, {
+      apiVersion: 'v1',
+      pollIntervalMs: 5000,
+    });
+
+    expect(result.status?.conditions?.[0]).toMatchObject({
+      type: 'Ready',
+      status: 'True',
+    });
+    expect(read).toHaveBeenCalledTimes(4);
+    expect(common.generic.sleep).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps polling 429 reads until timeout instead of failing fast', async () => {
+    jest.spyOn(common.logger, 'error').mockImplementation(() => undefined);
+    const read = jest
+      .fn()
+      .mockRejectedValue({ statusCode: 429, message: 'rate limited' });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'demo', 'Ready', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).rejects.toThrow(
+      "Timed out waiting for default/ConfigMap/demo to reach status 'Ready' after 10000ms.",
+    );
+
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries gone reads until the resource appears', async () => {
+    jest.spyOn(common.logger, 'error').mockImplementation(() => undefined);
+    const read = jest
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 410, message: 'gone' })
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        status: {
+          conditions: [{ type: 'Ready', status: 'True' }],
+        },
+      });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'demo', 'Ready', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).resolves.toMatchObject({ kind: 'ConfigMap' });
+
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails immediately on fatal read errors', async () => {
+    jest.spyOn(common.logger, 'error').mockImplementation(() => undefined);
+    const read = jest
+      .fn()
+      .mockRejectedValue({ statusCode: 400, message: 'bad request' });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'demo', 'Ready', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).rejects.toThrow(
+      'Failed to read default/ConfigMap/demo: status=400 message=bad request',
+    );
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(common.generic.sleep).not.toHaveBeenCalled();
+  });
+
+  it('fails immediately when a fatal read error has a transient-looking resource name', async () => {
+    jest.spyOn(common.logger, 'error').mockImplementation(() => undefined);
+    const read = jest
+      .fn()
+      .mockRejectedValue(new SyntaxError('Unexpected token in body'));
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'network-config', 'Ready', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).rejects.toThrow(
+      'Failed to read default/ConfigMap/network-config: status=unknown message=Unexpected token in body',
+    );
+
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(common.generic.sleep).not.toHaveBeenCalled();
+  });
+
   it('fails fast when the resource reports ERROR=True', async () => {
     const read = jest.fn().mockResolvedValue({
       apiVersion: 'v1',
@@ -87,6 +219,49 @@ describe('createWaitFunction', () => {
       "Resource default/ConfigMap/demo reported ERROR=True while waiting for status 'PROVISIONED'. reason='ApplyFailed' message='claim failed'.",
     );
 
+    expect(common.generic.sleep).not.toHaveBeenCalled();
+  });
+
+  it('does not retry an ERROR=True message containing a transient keyword', async () => {
+    const read = jest
+      .fn()
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        status: {
+          conditions: [
+            {
+              type: 'ERROR',
+              status: 'True',
+              reason: 'ApplyFailed',
+              message: 'rollout timeout waiting for network',
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        status: {
+          conditions: [{ type: 'PROVISIONED', status: 'True' }],
+        },
+      });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+    const waitFor = createWaitFunction(() => ({}) as k8s.KubeConfig, 'default');
+
+    await expect(
+      waitFor('ConfigMap', 'demo', 'PROVISIONED', 10000, {
+        apiVersion: 'v1',
+        pollIntervalMs: 5000,
+      }),
+    ).rejects.toThrow(
+      "Resource default/ConfigMap/demo reported ERROR=True while waiting for status 'PROVISIONED'. reason='ApplyFailed' message='rollout timeout waiting for network'.",
+    );
+
+    expect(read).toHaveBeenCalledTimes(1);
     expect(common.generic.sleep).not.toHaveBeenCalled();
   });
 
@@ -164,6 +339,53 @@ describe('waitForResourceDeletion', () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(common.generic.sleep).toHaveBeenCalledTimes(1);
     expect(common.generic.sleep).toHaveBeenCalledWith(5000);
+  });
+
+  it('returns once the resource read reports 410', async () => {
+    const read = jest
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 410, message: 'gone' });
+
+    jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+
+    await waitForResourceDeletion(
+      () => ({}) as k8s.KubeConfig,
+      'default',
+      {
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        metadata: { name: 'demo' },
+      },
+      10,
+    );
+
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the client and retries after unauthorized delete probe reads', async () => {
+    const read = jest
+      .fn()
+      .mockRejectedValueOnce({ statusCode: 401, message: 'unauthorized' })
+      .mockRejectedValueOnce({ statusCode: 404, message: 'not found' });
+    const makeApiClient = jest
+      .spyOn(k8s.KubernetesObjectApi, 'makeApiClient')
+      .mockReturnValue({ read } as unknown as k8s.KubernetesObjectApi);
+
+    await waitForResourceDeletion(
+      () => ({}) as k8s.KubeConfig,
+      'default',
+      {
+        apiVersion: 'v1',
+        kind: 'ConfigMap',
+        metadata: { name: 'demo' },
+      },
+      10,
+    );
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(makeApiClient).toHaveBeenCalledTimes(2);
   });
 
   it('retries transient delete probe errors before succeeding', async () => {
