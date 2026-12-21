@@ -70,6 +70,13 @@ const COMPONENT_WITH_REF_PIN = join(
   'valid',
   'component-feature-ref-pinned.yaml',
 );
+const COMPONENT_WITH_REF_TAG_PIN = join(
+  ROOT,
+  '__tests__',
+  'fixtures',
+  'valid',
+  'component-feature-ref-tag-pinned.yaml',
+);
 const COMPONENT_WITH_ARRAY_ARGS = join(
   ROOT,
   '__tests__',
@@ -140,7 +147,7 @@ describe('Feature CRUD', () => {
       '--name',
       'feature_a',
       '--ref',
-      'next',
+      'feature_a-v1.1.0',
       '--no-args.enabled',
       ...FEATURE_SCHEMA_FLAGS,
     ]);
@@ -148,7 +155,7 @@ describe('Feature CRUD', () => {
     expect(error).toBeUndefined();
     const features = YAML.parse(stdout).providers.github.features;
     expect(features).toEqual([
-      {name: 'feature_a', ref: 'next', args: {enabled: false}},
+      {name: 'feature_a', ref: 'feature_a-v1.1.0', args: {enabled: false}},
       {name: 'other', ref: 'main', args: {}},
     ]);
   });
@@ -424,7 +431,29 @@ describe('Feature CRUD', () => {
     expect(error?.message).toContain('--org or FSCRT_ORG is required');
   });
 
-  it('falls back to the current version when the claim pins a ref', async () => {
+  it('edits a Feature against the version a release-tag ref pins', async () => {
+    const {stdout, error} = await run(FeaturesEdit, [
+      '--file',
+      COMPONENT_WITH_REF_TAG_PIN,
+      '--name',
+      'release_please',
+      '--no-args.pinned_only',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {
+        name: 'release_please',
+        ref: 'release_please-v1.8.1',
+        args: {pinned_only: false, setting: 'released'},
+      },
+    ]);
+  });
+
+  it('refuses a branch ref the claim pins when editing', async () => {
     const {stdout, error} = await run(FeaturesEdit, [
       '--file',
       COMPONENT_WITH_REF_PIN,
@@ -437,10 +466,9 @@ describe('Feature CRUD', () => {
       '--refresh',
     ]);
 
-    expect(error).toBeUndefined();
-    expect(YAML.parse(stdout).providers.github.features).toEqual([
-      {name: 'release_please', ref: 'main', args: {current_only: 'x'}},
-    ]);
+    expect(stdout).toBe('');
+    expect(error?.message).toContain('Feature release_please: ref main');
+    expect(error?.message).toContain('has no published schema');
   });
 
   it('resolves the args of --version over the version the claim pins', async () => {
@@ -460,7 +488,27 @@ describe('Feature CRUD', () => {
     expect(error?.message).toContain('Nonexistent flag: --no-args.pinned_only');
   });
 
-  it('resolves a --ref pin against the current version of the Feature index', async () => {
+  it('resolves a moving major --ref pin to its published version', async () => {
+    const {stdout, error} = await run(FeaturesAdd, [
+      '-f',
+      COMPONENT,
+      '--name',
+      'release_please',
+      '--ref',
+      'release_please-v1',
+      '--args.pinned_only',
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+      '--refresh',
+    ]);
+
+    expect(error).toBeUndefined();
+    expect(YAML.parse(stdout).providers.github.features).toEqual([
+      {name: 'release_please', ref: 'release_please-v1', args: {pinned_only: true}},
+    ]);
+  });
+
+  it('refuses a branch --ref pin in add', async () => {
     const {stdout, error} = await run(FeaturesAdd, [
       '-f',
       COMPONENT,
@@ -475,10 +523,9 @@ describe('Feature CRUD', () => {
       '--refresh',
     ]);
 
-    expect(error).toBeUndefined();
-    expect(YAML.parse(stdout).providers.github.features).toEqual([
-      {name: 'release_please', ref: 'main', args: {current_only: 'x'}},
-    ]);
+    expect(stdout).toBe('');
+    expect(error?.message).toContain('Feature release_please: ref main');
+    expect(error?.message).toContain('--version');
   });
 
   it('carries existing args instead of applying schema defaults on edit', async () => {
@@ -488,7 +535,7 @@ describe('Feature CRUD', () => {
       '--name',
       'feature_a',
       '--ref',
-      'next',
+      'feature_a-v1.1.0',
       ...FEATURE_SCHEMA_FLAGS,
     ]);
 
@@ -676,6 +723,30 @@ describe('Feature CRUD', () => {
     expect(stdout).not.toContain('--args.pinned_only');
   });
 
+  it('states which version the listed args flags come from in edit help', async () => {
+    const config = await Config.load({root: ROOT});
+    const command = config.findCommand('features:edit', {must: true});
+    command.flags = FeaturesEdit.flags;
+    command.load = async () => FeaturesEdit;
+    const {stdout, error} = await captureOutput(() =>
+      new CustomHelp(config).showHelp([
+        'features',
+        'edit',
+        '--help',
+        '--name',
+        'release_please',
+        '--source',
+        RELEASED_FEATURE_SOURCE,
+        '--refresh',
+      ]),
+    );
+
+    expect(error).toBeUndefined();
+    expect(stdout.replace(/\s+/g, ' ')).toContain(
+      'Those flags come from the Feature index current version; the pinned version is resolved when the command runs.',
+    );
+  });
+
   it('does not retain schema-derived flags between help runs', async () => {
     const config = await Config.load({root: ROOT});
     const command = config.findCommand('features:add', {must: true});
@@ -846,6 +917,37 @@ describe('Feature CRUD', () => {
     expect(error).toBeUndefined();
     expect(result).toMatchObject({kind: 'ComponentClaim', valid: true});
     expect(result.errors).toEqual([]);
+  });
+
+  it('deep-validates attached Feature args against the version a release-tag ref pins', async () => {
+    const {stdout, error} = await run(Validate, [
+      '-f',
+      COMPONENT_WITH_REF_TAG_PIN,
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+    ]);
+    const [result] = JSON.parse(stdout);
+
+    expect(error).toBeUndefined();
+    expect(result).toMatchObject({kind: 'ComponentClaim', valid: true});
+    expect(result.errors).toEqual([]);
+  });
+
+  it('deep-validates a claim whose ref pin is not a release tag as invalid', async () => {
+    const {stdout, error} = await run(Validate, [
+      '-f',
+      COMPONENT_WITH_REF_PIN,
+      '--source',
+      RELEASED_FEATURE_SOURCE,
+    ]);
+    const [result] = JSON.parse(stdout);
+
+    expect(error).toBeDefined();
+    expect(result).toMatchObject({kind: 'ComponentClaim', valid: false});
+    expect(result.errors.join('\n')).toContain(
+      'Feature release_please: ref main has no published schema',
+    );
+    expect(result.errors.join('\n')).toContain('--version');
   });
 
   it('preserves structural errors for malformed Feature references', async () => {

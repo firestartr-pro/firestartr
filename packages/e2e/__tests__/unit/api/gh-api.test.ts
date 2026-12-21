@@ -206,6 +206,7 @@ describe('createGhApi org webhook helpers', () => {
       description: 'org description',
       company: 'Prefapp',
       has_organization_projects: true,
+      web_commit_signoff_required: false,
     } as never);
 
     const api = createGhApi(createState());
@@ -215,7 +216,26 @@ describe('createGhApi org webhook helpers', () => {
       description: 'org description',
       company: 'Prefapp',
       hasOrganizationProjects: true,
+      webCommitSignoffRequired: false,
     });
+    expect(getOrgInfo).toHaveBeenCalledWith('demo-org');
+  });
+
+  it('returns the raw organization payload for snapshots', async () => {
+    const payload = {
+      billing_email: 'billing@org.test',
+      default_repository_permission: 'write',
+      twitter_username: null,
+    };
+    const getOrgInfo = jest
+      .spyOn(github.org, 'getOrgInfo')
+      .mockResolvedValue(payload as never);
+
+    const api = createGhApi(createState());
+    const raw = await api.getRawOrgSettings();
+
+    expect(raw).toEqual(payload);
+    expect(raw).not.toBe(payload);
     expect(getOrgInfo).toHaveBeenCalledWith('demo-org');
   });
 
@@ -225,6 +245,7 @@ describe('createGhApi org webhook helpers', () => {
       description: 123,
       company: false,
       has_organization_projects: 'true',
+      web_commit_signoff_required: 'false',
     } as never);
 
     const api = createGhApi(createState());
@@ -234,6 +255,7 @@ describe('createGhApi org webhook helpers', () => {
       description: null,
       company: null,
       hasOrganizationProjects: null,
+      webCommitSignoffRequired: null,
     });
   });
 

@@ -69,6 +69,7 @@ export async function validateClaimDocument(
     try {
       const schema = await resolveFeatureSchema(options.source, feature.name, {
         version: feature.version,
+        ref: feature.ref,
         refresh: options.refresh,
       });
       const featureResult = validateFeatureArgs(schema, feature.args ?? {});
