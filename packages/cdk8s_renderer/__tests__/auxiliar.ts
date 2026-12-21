@@ -10,6 +10,7 @@ import {
   setExcludedPaths,
   setPath,
 } from '../src/config';
+import { RENDERER_CONFIG_FILE } from '../src/rendererConfig';
 import { resetLazyLoader } from '../src/loader/lazy_loader';
 import { render } from '../src/renderer/renderer';
 import type { RenderedCrMap } from '../src/renderer/types';
@@ -113,6 +114,23 @@ export async function createTestContext(
         context.getInitializersDir(),
         CLAIMS_DEFAULTS_FILE,
       );
+      const tempRendererConfigPath = path.join(
+        context.getInitializersDir(),
+        RENDERER_CONFIG_FILE,
+      );
+
+      // A test that only writes renderer-config.yaml still needs the default
+      // claims_defaults.yaml next to it, because both live in the same dir.
+      if (
+        fs.existsSync(tempRendererConfigPath) &&
+        !fs.existsSync(tempClaimsDefaultsPath)
+      ) {
+        fs.copyFileSync(
+          path.join(DEFAULT_INITIALIZERS_DIR, CLAIMS_DEFAULTS_FILE),
+          tempClaimsDefaultsPath,
+        );
+      }
+
       const claimsDefaultsPath = fs.existsSync(tempClaimsDefaultsPath)
         ? context.getInitializersDir()
         : DEFAULT_INITIALIZERS_DIR;

@@ -11,6 +11,7 @@ import {
   getPath,
   getRepositoryUrl,
 } from '../config';
+import { getRendererConfig } from '../rendererConfig';
 import { extractPatches } from './patches-extractor';
 import { getPreviousCRfromClaim } from './previous-crs-extractor';
 import { ICustomResourcePatch } from '../patches';
@@ -50,6 +51,9 @@ export async function renderClaims(
   },
 ): Promise<RenderedCrMap> {
   const result: RenderedCrMap = {};
+
+  // fail fast on an invalid renderer-config.yaml, whatever the claim kinds
+  getRendererConfig();
 
   const { renderClaims, crs } = data;
 
