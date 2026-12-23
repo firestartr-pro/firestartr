@@ -72,7 +72,7 @@ export function parseRepoSlug(
   return { owner: defaultOrg, name: repo };
 }
 
-function isYamlPath(path: string): boolean {
+export function isYamlPath(path: string): boolean {
   return path.endsWith('.yaml') || path.endsWith('.yml');
 }
 
