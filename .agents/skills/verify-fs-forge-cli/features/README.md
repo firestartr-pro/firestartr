@@ -43,7 +43,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 | Feature | Mode | Covers |
 |---|---|---|
 | [Create a claim](./create-claim.md) | offline | `create <kind>` for the ten kinds: printed YAML, schema errors, required flags |
-| [Validate claims](./validate-claim.md) | offline | `validate -f`: valid and invalid claims, exit codes, Feature checks against a local source |
+| [Validate claims and platform files](./validate-claim.md) | offline | `validate -f`: valid and invalid claims and platform files, exit codes, Feature checks against a local source |
 | [Manage Features on a claim](./features-crud.md) | offline | `features discover`, `features list/add/edit/remove --file` against a local source |
 | [Introspect the CLI](./introspection.md) | offline | `kinds`, `schema`, `--help --json`, `diagram print` |
 | [Resolve the org context](./context.md) | offline | `context`, the config path match, error codes, the `--org` fallback |

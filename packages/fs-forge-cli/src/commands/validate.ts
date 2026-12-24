@@ -1,14 +1,28 @@
 import { Command, Flags } from '@oclif/core';
 import { claimSchemasDir } from '../schema/claimSchemas.js';
+import { dotFirestartrSchemasDir } from '../schema/dotFirestartrSchemas.js';
 import { createClaimValidator } from '../utils/ajvValidation.js';
 import {
-  readClaimFile,
+  readYamlObject,
   validateClaimDocument,
 } from '../utils/claimFileValidation.js';
 import { DEFAULT_FEATURE_SOURCE } from '../utils/featureSource.js';
+import {
+  isPlatformFilePath,
+  validatePlatformDocument,
+} from '../utils/platformFileValidation.js';
+
+import type { ClaimValidationOptions } from '../utils/claimFileValidation.js';
+
+interface ValidatedFile {
+  /** The claim's kind, `platform`, or null when the file is neither. */
+  kind: string | null;
+  errors: string[];
+}
 
 export default class Validate extends Command {
-  static description = 'Validate a YAML claim file against its schema';
+  static description =
+    'Validate YAML claim files and platform files against their schemas';
 
   static flags = {
     file: Flags.string({
@@ -16,7 +30,7 @@ export default class Validate extends Command {
       multiple: true,
       required: true,
       description:
-        'Path to a YAML claim file (can be specified multiple times)',
+        'Path to a YAML claim file, or to a platform file directly under platforms/ (can be specified multiple times)',
     }),
     source: Flags.string({
       description: 'Feature source URL or local path',
@@ -30,6 +44,7 @@ export default class Validate extends Command {
   static examples = [
     '<%= config.bin %> <%= command.id %> -f claim.yaml',
     '<%= config.bin %> <%= command.id %> -f component.yaml -f group.yaml',
+    '<%= config.bin %> <%= command.id %> -f platforms/cluster-a.yaml',
   ];
 
   async run(): Promise<void> {
@@ -40,45 +55,21 @@ export default class Validate extends Command {
       schemasDir: claimSchemasDir(this.config.root),
     });
 
-    const results: Array<{
-      file: string;
-      kind: string | null;
-      valid: boolean;
-      errors: string[];
-    }> = [];
+    const results: Array<ValidatedFile & { file: string; valid: boolean }> = [];
 
-    for (const filePath of files) {
+    for (const file of files) {
+      let validated: ValidatedFile;
       try {
-        const read = await readClaimFile(filePath);
-        if ('errors' in read) {
-          results.push({
-            file: filePath,
-            kind: null,
-            valid: false,
-            errors: read.errors,
-          });
-          continue;
-        }
-
-        const errors = await validateClaimDocument(read.claim, read.kind, {
+        validated = await this.validateFile(file, {
           validator,
           source: flags.source,
           refresh: flags.refresh,
         });
-        results.push({
-          file: filePath,
-          kind: read.kind,
-          valid: errors.length === 0,
-          errors,
-        });
       } catch (err) {
-        results.push({
-          file: filePath,
-          kind: null,
-          valid: false,
-          errors: [(err as Error).message],
-        });
+        validated = { kind: null, errors: [(err as Error).message] };
       }
+      const { kind, errors } = validated;
+      results.push({ file, kind, valid: errors.length === 0, errors });
     }
 
     process.stdout.write(`${JSON.stringify(results, null, 2)}\n`);
@@ -87,5 +78,40 @@ export default class Validate extends Command {
     if (anyInvalid) {
       this.exit(1);
     }
+  }
+
+  private async validateFile(
+    filePath: string,
+    options: ClaimValidationOptions,
+  ): Promise<ValidatedFile> {
+    const read = await readYamlObject(filePath);
+    if ('errors' in read) return { kind: null, errors: read.errors };
+
+    const { document } = read;
+    if (document.kind) {
+      const kind = document.kind as string;
+      return {
+        kind,
+        errors: await validateClaimDocument(document, kind, options),
+      };
+    }
+
+    if (isPlatformFilePath(filePath)) {
+      return {
+        kind: 'platform',
+        errors: validatePlatformDocument(
+          document,
+          dotFirestartrSchemasDir(this.config.root),
+        ),
+      };
+    }
+
+    return {
+      kind: null,
+      errors: [
+        'Claim is missing the required "kind" field. ' +
+          'A platform file, which has no "kind", must be a .yaml or .yml file directly under a "platforms/" directory',
+      ],
+    };
   }
 }
