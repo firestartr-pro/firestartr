@@ -1,4 +1,4 @@
-FROM ghcr.io/opentofu/opentofu:1.10-minimal AS opentofu
+FROM ghcr.io/opentofu/opentofu:1.13-minimal AS opentofu
 
 FROM node:24-bookworm
 

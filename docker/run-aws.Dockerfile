@@ -1,4 +1,4 @@
-FROM ghcr.io/opentofu/opentofu:1.10-minimal AS terraform
+FROM ghcr.io/opentofu/opentofu:1.13-minimal AS terraform
 
 FROM node:24-bookworm-slim
 
