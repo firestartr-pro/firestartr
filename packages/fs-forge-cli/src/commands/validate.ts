@@ -1,5 +1,5 @@
 import { Command, Flags } from '@oclif/core';
-import { claimSchemasDir } from '../schema/claimSchemas.js';
+import { claimSchemasDir, listClaimKinds } from '../schema/claimSchemas.js';
 import { dotFirestartrSchemasDir } from '../schema/dotFirestartrSchemas.js';
 import { createClaimValidator } from '../utils/ajvValidation.js';
 import {
@@ -90,6 +90,18 @@ export default class Validate extends Command {
     const { document } = read;
     if (document.kind) {
       const kind = document.kind as string;
+      if (
+        isPlatformFilePath(filePath) &&
+        !listClaimKinds(claimSchemasDir(this.config.root)).includes(kind)
+      ) {
+        return {
+          kind,
+          errors: [
+            `No schema found for claim kind: ${kind}. ` +
+              'Platform files must not have a "kind" field; did you mean "type"?',
+          ],
+        };
+      }
       return {
         kind,
         errors: await validateClaimDocument(document, kind, options),

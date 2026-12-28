@@ -1,8 +1,8 @@
 import { basename, dirname, resolve } from 'path';
 
-import { isYamlPath } from '../app/dotFirestartr.js';
 import { loadDotFirestartrValidator } from '../schema/dotFirestartrSchemas.js';
 import { formatAjvErrors } from './ajvValidation.js';
+import { isYamlPath } from './isYamlPath.js';
 
 const PLATFORMS_DIR = 'platforms';
 

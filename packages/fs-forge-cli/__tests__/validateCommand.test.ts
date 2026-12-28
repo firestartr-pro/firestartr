@@ -126,4 +126,27 @@ describe('validate platform files', () => {
       exitCode: 0,
     });
   });
+
+  it('suggests "type" for a platform file with an unknown kind', async () => {
+    const file = join(
+      FIXTURES,
+      'invalid',
+      'platforms',
+      'kind-instead-of-type.yaml',
+    );
+    expect(await validate(file)).toEqual({
+      results: [
+        {
+          file,
+          kind: 'kubernetes',
+          valid: false,
+          errors: [
+            'No schema found for claim kind: kubernetes. ' +
+              'Platform files must not have a "kind" field; did you mean "type"?',
+          ],
+        },
+      ],
+      exitCode: 1,
+    });
+  });
 });
