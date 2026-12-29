@@ -1,0 +1,4 @@
+type: kubernetes
+name: example-cluster
+tenants: [example-team]
+region: example-region

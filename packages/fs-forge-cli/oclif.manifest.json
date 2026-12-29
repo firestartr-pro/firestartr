@@ -1827,15 +1827,16 @@
     "validate": {
       "aliases": [],
       "args": {},
-      "description": "Validate a YAML claim file against its schema",
+      "description": "Validate YAML claim files and platform files against their schemas",
       "examples": [
         "<%= config.bin %> <%= command.id %> -f claim.yaml",
-        "<%= config.bin %> <%= command.id %> -f component.yaml -f group.yaml"
+        "<%= config.bin %> <%= command.id %> -f component.yaml -f group.yaml",
+        "<%= config.bin %> <%= command.id %> -f platforms/cluster-a.yaml"
       ],
       "flags": {
         "file": {
           "char": "f",
-          "description": "Path to a YAML claim file (can be specified multiple times)",
+          "description": "Path to a YAML claim file, or to a platform file directly under platforms/ (can be specified multiple times)",
           "name": "file",
           "required": true,
           "hasDynamicHelp": false,

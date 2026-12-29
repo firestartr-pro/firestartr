@@ -1,0 +1,8 @@
+type: tfworkspaces
+name: example-account
+tenants: [example-team]
+envs: [dev]
+allowedClaims:
+  - resourceTypes: [example-resource]
+    providers: [example-provider]
+    backend: example-backend

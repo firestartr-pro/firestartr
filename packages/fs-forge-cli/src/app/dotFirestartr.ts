@@ -3,6 +3,7 @@ import YAML from 'yaml';
 
 import { isNotFoundError } from '../github/api.js';
 import { isRecord } from '../utils/isRecord.js';
+import { isYamlPath } from '../utils/isYamlPath.js';
 
 import type { GitHubApi } from '../github/api.js';
 
@@ -70,10 +71,6 @@ export function parseRepoSlug(
     };
   }
   return { owner: defaultOrg, name: repo };
-}
-
-function isYamlPath(path: string): boolean {
-  return path.endsWith('.yaml') || path.endsWith('.yml');
 }
 
 function stemName(filePath: string): string {
