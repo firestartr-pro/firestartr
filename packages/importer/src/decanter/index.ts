@@ -293,8 +293,8 @@ function getClaimPathFromCR(claimsBasePath: string, cr: any) {
 
     FirestartrGithubMembership: 'users',
 
-    // common.io.writeClaim derives OrgSettingsClaim -> orgsettingss.
-    FirestartrGithubOrganizationSettings: 'orgsettingss',
+    FirestartrGithubOrganizationSettings:
+      common.io.getClaimFolder('OrgSettingsClaim'),
   };
 
   const claimRef =
