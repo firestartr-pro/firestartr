@@ -1,0 +1,4 @@
+kind: kubernetes
+name: example-cluster
+tenants: [example-team]
+envs: [dev, pre]

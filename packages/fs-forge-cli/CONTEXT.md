@@ -19,6 +19,19 @@ _Avoid_: dev build
 A deterministic YAML document describing a desired platform resource
 (component, group, system, etc.). The CLI's core output unit.
 
+**Org config file**:
+A YAML file in an organization's `.firestartr` repository that registers
+shared infrastructure apps can target: a platform (`platforms/`), a Docker
+registry (`docker_registries/`) or a Helm repository (`helm_repositories/`).
+Each kind has a published schema in
+`@firestartr/firestartr-claims_schemas/dot-firestartr`. Unlike a Claim, it is
+never hydrated into CRs: consumers read it from the default branch when they
+run.
+_Avoid_: platform artifact, .firestartr artifact, dot-firestartr config
+
+**Platform file**:
+The Org config file directly under `platforms/` that registers one platform.
+
 **Context**:
 The effective fs-forge target: the organization, its claims/state/catalog
 repos, the CLI version pin, and the auth source. Printed by `fs-forge context`,

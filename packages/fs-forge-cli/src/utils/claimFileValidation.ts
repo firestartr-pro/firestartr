@@ -4,6 +4,7 @@ import YAML from 'yaml';
 
 import { getFeatureReferences } from './features.js';
 import { resolveFeatureSchema, validateFeatureArgs } from './featureSchema.js';
+import { isRecord } from './isRecord.js';
 
 import type { ClaimValidator } from './ajvValidation.js';
 
@@ -18,32 +19,46 @@ export interface ClaimValidationOptions {
   refresh?: boolean;
 }
 
+/** A YAML file read from disk, whatever kind of document it holds. */
+export type YamlObjectRead =
+  { document: Record<string, unknown> } | { errors: string[] };
+
 /**
- * Reads and parses a claim file. A missing file, a YAML that is not an object
- * or a document without `kind` comes back as the errors `validate` reports.
+ * Reads and parses a YAML file. A missing file or a YAML that is not an object
+ * comes back as the errors `validate` reports.
  */
-export async function readClaimFile(filePath: string): Promise<ClaimFileRead> {
+export async function readYamlObject(
+  filePath: string,
+): Promise<YamlObjectRead> {
   if (!existsSync(filePath)) {
     return { errors: [`File not found: ${filePath}`] };
   }
 
   const content = await readFile(filePath, 'utf8');
-  let claim: unknown;
+  let document: unknown;
   try {
-    claim = YAML.parse(content);
+    document = YAML.parse(content);
   } catch (parseErr) {
     return { errors: [`Invalid YAML: ${(parseErr as Error).message}`] };
   }
 
-  if (typeof claim !== 'object' || claim === null || Array.isArray(claim)) {
+  if (!isRecord(document)) {
     return { errors: ['File does not contain a valid YAML object'] };
   }
 
-  const record = claim as Record<string, unknown>;
-  if (!record.kind) {
+  return { document };
+}
+
+/** Reads a claim file; a document without `kind` is an error as well. */
+export async function readClaimFile(filePath: string): Promise<ClaimFileRead> {
+  const read = await readYamlObject(filePath);
+  if ('errors' in read) return read;
+
+  const { document } = read;
+  if (!document.kind) {
     return { errors: ['Claim is missing the required "kind" field'] };
   }
-  return { claim: record, kind: record.kind as string };
+  return { claim: document, kind: document.kind as string };
 }
 
 /**

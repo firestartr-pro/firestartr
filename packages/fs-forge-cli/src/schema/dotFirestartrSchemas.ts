@@ -7,6 +7,7 @@ const SCHEMAS_PACKAGE = '@firestartr/firestartr-claims_schemas';
 
 export const DOT_FIRESTARTR_SCHEMA_FILES = {
   apps: 'apps.schema.json',
+  platforms: 'platforms.schema.json',
   state_apps_env: 'state_apps_env.schema.json',
 } as const;
 
