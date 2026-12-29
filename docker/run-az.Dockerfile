@@ -2,7 +2,10 @@ FROM ghcr.io/opentofu/opentofu:1.12-minimal AS terraform
 
 FROM node:24-bookworm-slim
 
-ENV KUBECTL_VERSION=1.30.14
+# Minor version only: pkgs.k8s.io has one apt repo (and one signing key) per minor.
+# Keep it within one minor of the supported clusters (v1.33 to v1.35).
+# The key of the v1.34 repo expires on 2029-02-22; older repos (<= v1.31) are already expired.
+ENV KUBECTL_VERSION=1.34
 ENV AZ_VER=2.63.0
 
 COPY --from=terraform /usr/local/bin/tofu /usr/local/bin/tofu
@@ -23,15 +26,12 @@ RUN apt-get update && apt-get install -y \
     && AZ_DIST=$(lsb_release -cs) \
     && echo "Types: deb\nURIs: https://packages.microsoft.com/repos/azure-cli/\nSuites: ${AZ_DIST}\nComponents: main\nArchitectures: $(dpkg --print-architecture)\nSigned-by: /etc/apt/keyrings/microsoft.gpg" | tee /etc/apt/sources.list.d/azure-cli.sources \
     && apt-get update \
-    # Install azure-cli
-    && apt-get install -y azure-cli=${AZ_VER}-1~${AZ_DIST} \
-    # Install kubectl from the official release, verified by checksum
-    && KARCH="$(dpkg --print-architecture)" \
-    && curl -fsSLO "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${KARCH}/kubectl" \
-    && curl -fsSLO "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${KARCH}/kubectl.sha256" \
-    && echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check \
-    && install -m 0755 kubectl /usr/local/bin/kubectl \
-    && rm kubectl kubectl.sha256 \
+    && curl -fsSL https://pkgs.k8s.io/core:/stable:/v${KUBECTL_VERSION}/deb/Release.key | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg \
+    # Add kubernetes repository for specific version
+    && echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v${KUBECTL_VERSION}/deb/ /" | tee /etc/apt/sources.list.d/kubernetes.list \
+    && apt-get update \
+    # Install azure-cli and kubectl
+    && apt-get install -y azure-cli=${AZ_VER}-1~${AZ_DIST} kubectl \
     && kubectl version --client \
     # Clean up unneeded packages and caches
     && apt-get autoremove -y \
