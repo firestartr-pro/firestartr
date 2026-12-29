@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
 
+import { parseFeatureReleaseTag } from './featureReleaseTag.js';
 import { createFeatureSource } from './featureSource.js';
 import { isRecord } from './isRecord.js';
 
@@ -70,9 +71,6 @@ interface PublishedVersion {
   tuple: number[];
 }
 
-const EXACT_RELEASE_TAG = /^v(\d+\.\d+\.\d+)$/;
-const MAJOR_RELEASE_TAG = /^v(\d+)$/;
-
 function versionTuple(version: string): number[] | undefined {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   return match ? match.slice(1).map(Number) : undefined;
@@ -111,22 +109,16 @@ async function refVersion(
   name: string,
   ref: string,
 ): Promise<string> {
-  const prefix = `${name}-`;
-  const suffix = ref.startsWith(prefix) ? ref.slice(prefix.length) : undefined;
-  const exact =
-    suffix === undefined ? undefined : EXACT_RELEASE_TAG.exec(suffix)?.[1];
-  const major =
-    suffix === undefined ? undefined : MAJOR_RELEASE_TAG.exec(suffix)?.[1];
+  const release = parseFeatureReleaseTag(name, ref);
+  if (!release) throw unpublishableRef(name, ref);
   const versions = await publishedVersions(featureSource, name);
-  if (
-    exact !== undefined &&
-    versions.some(({ version }) => version === exact)
-  ) {
-    return exact;
-  }
-  if (major !== undefined) {
+  if (release.exact !== undefined) {
+    if (versions.some(({ version }) => version === release.exact)) {
+      return release.exact;
+    }
+  } else {
     const highest = versions
-      .filter(({ tuple }) => tuple[0] === Number(major))
+      .filter(({ tuple }) => tuple[0] === release.major)
       .sort((left, right) => compareVersions(left.tuple, right.tuple))
       .at(-1);
     if (highest) return highest.version;

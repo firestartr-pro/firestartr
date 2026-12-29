@@ -3,6 +3,7 @@ import {mkdtemp} from 'fs/promises';
 import {tmpdir} from 'os';
 import {join} from 'path';
 
+import {extractFeatureMajor} from '../src/app/render/shared';
 import {resolveFeatureSchema, validateFeatureArgs} from '../src/utils/featureSchema';
 
 const FEATURE_SOURCES = join(
@@ -54,6 +55,7 @@ describe('resolveFeatureSchema', () => {
   });
 
   it('resolves the version a release-tag ref names', async () => {
+    expect(extractFeatureMajor({ref: 'release_please-v1.8.1'}, 'release_please')).toBe(1);
     const schema = await resolveFeatureSchema(
       RELEASED_SOURCE,
       'release_please',
@@ -64,6 +66,7 @@ describe('resolveFeatureSchema', () => {
   });
 
   it('resolves a moving major ref to the highest published version', async () => {
+    expect(extractFeatureMajor({ref: 'release_please-v1'}, 'release_please')).toBe(1);
     const older = await resolveFeatureSchema(
       RELEASED_SOURCE,
       'release_please',
@@ -77,6 +80,24 @@ describe('resolveFeatureSchema', () => {
 
     expect(older.version).toBe('1.8.1');
     expect(current.version).toBe('2.0.0');
+  });
+
+  it.each([
+    'v1',
+    '1.2',
+    '1.8.1',
+    'another-v1',
+    'release_please-v1.8',
+    'release_please-v1.8.1.0',
+  ])('does not treat %s as a release tag in rendering or schema lookup', async ref => {
+    expect(extractFeatureMajor({ref}, 'release_please')).toBeUndefined();
+    await expect(
+      resolveFeatureSchema(RELEASED_SOURCE, 'release_please', {ref}),
+    ).rejects.toThrow('has no published schema');
+  });
+
+  it('still accepts a version without a Feature name in the version field', () => {
+    expect(extractFeatureMajor({version: '1.8.1'}, 'release_please')).toBe(1);
   });
 
   it('rejects a ref that is not a release tag of the Feature', async () => {
