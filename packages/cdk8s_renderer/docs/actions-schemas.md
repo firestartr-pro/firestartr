@@ -27,7 +27,7 @@ Both schema views are npm-only; there is no docs-repository promotion.
 ## Compatibility
 
 The action baseline is `prefapp/action-make-state-repos-dispatches` commit
-`a123c7c` (4.3.3). Four approved differences apply:
+`a123c7c` (4.3.3). Five approved differences apply:
 
 - Published schemas declare the claim dialect,
   `$schema: https://json-schema.org/draft/2020-12/schema`, so consumers must
@@ -35,6 +35,8 @@ The action baseline is `prefapp/action-make-state-repos-dispatches` commit
   the draft-07 default.
 - Registry `auth_strategy` retains the canonical enum: `aws_oidc`, `azure_oidc`,
   `generic`, `ghcr`, `dockerhub`, `none`, instead of any string.
+- Platforms follow the stricter
+  [canonical platform rules](./dot-firestartr-schemas.md#compatibility).
 - Descriptive metadata is retained, but action JSON omits `$id` so both views
   compile in one Ajv instance without duplicate identities.
 - `config.version` is anchored once and follows the action ref helper:
