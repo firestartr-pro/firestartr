@@ -75,7 +75,7 @@ export class MemoryGitHubApi implements GitHubApi {
   readonly existingTeams = new Set<string>();
   readonly members = new Set<string>();
   readonly orgPlans = new Map<string, OrgPlan>();
-  tarball = Buffer.alloc(0);
+  tarball: Buffer = Buffer.alloc(0);
   /** When true, dispatched workflows report a completed run. */
   autoCompleteDispatches = false;
   /** Conclusion reported by `autoCompleteDispatches`. */
