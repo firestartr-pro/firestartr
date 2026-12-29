@@ -153,7 +153,7 @@ describe('buildComponentClaimPatches', () => {
         },
       ]),
     );
-    expect(patches.at(-1)).toEqual({
+    expect(patches[patches.length - 1]).toEqual({
       op: 'add',
       path: '/suite-specific',
       value: true,
