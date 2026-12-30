@@ -24,9 +24,22 @@ export function writeEntity(entity: any, path: string) {
   }
 }
 
+// Kinds whose folder is not the lowercase kind plus an "s".
+const CLAIM_FOLDER_OVERRIDES: Record<string, string> = {
+  OrgSettingsClaim: 'orgsettings',
+};
+
+/** Folder under `claims/` where claims of this kind are written. */
+export function getClaimFolder(kind: string): string {
+  return (
+    CLAIM_FOLDER_OVERRIDES[kind] ??
+    `${kind}s`.toLowerCase().replace('claim', '')
+  );
+}
+
 export function writeClaim(claim: any, claimsPath: string) {
   try {
-    const kindFolder = `${claim['kind']}s`.toLowerCase().replace('claim', '');
+    const kindFolder = getClaimFolder(claim['kind']);
 
     log.debug(`Writing to gitops ${claimsPath}/${kindFolder} claim ${claim}`);
 
@@ -68,7 +81,7 @@ export function writeYamlFile(fileName: string, data: any, pathFile = '/tmp') {
 function getPathClaim(kind: string, name: string, claimsPath: string) {
   return path.join(
     claimsPath,
-    `${kind}s`.toLowerCase().replace('claim', ''),
+    getClaimFolder(kind),
     name.toLowerCase() + '.yaml',
   );
 }

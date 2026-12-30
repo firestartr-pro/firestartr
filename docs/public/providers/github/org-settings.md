@@ -7,6 +7,16 @@ one for settings, one for variables, and one for secrets.
 `org` and `billing_email` are always required. The three CRs are derived from the
 same claim and reconcile independently.
 
+The claim file belongs in `claims/orgsettings/`. Claims already stored in another
+folder under `claims/` keep rendering and don't need to be moved, except before
+importing again with `--force`.
+
+> **Warning:** the importer always writes to `claims/orgsettings/` and never
+> removes a copy from another folder, such as the former `claims/orgsettingss/`.
+> Move the claim to `claims/orgsettings/`, keeping its file name, before you
+> import with `--force`. Otherwise both files declare the same claim and
+> rendering fails with `Duplicated claim`.
+
 > **Warning:** the settings CR is always applied, even when you omit the optional
 > settings fields. Omitted fields fall back to the `github-org-settings` module
 > defaults (for example `default_repository_permission: read` and

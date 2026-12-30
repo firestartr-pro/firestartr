@@ -190,7 +190,7 @@ describe('generate-claims tool', () => {
     expect(first.manifest.tier).toBe(12);
     const sum = Object.values(first.manifest.perKind).reduce((a, b) => a + b, 0);
     expect(sum).toBe(12);
-    expect(first.manifest.perKind.orgSettings).toBe(1);
+    expect(first.manifest.perKind.orgsettings).toBe(1);
     for (const [plural, count] of Object.entries(first.manifest.perKind)) {
       const files = fs
         .readdirSync(path.join(first.claims, plural))
@@ -529,7 +529,7 @@ describe('bench-render tool', () => {
       expect(result.status).not.toBe(0);
       expect(`${result.stdout}${result.stderr}`).toContain('Refusing to wipe');
       expect(fs.existsSync(first.claims)).toBe(true);
-      expect(fs.existsSync(path.join(first.claims, 'orgSettings'))).toBe(true);
+      expect(fs.existsSync(path.join(first.claims, 'orgsettings'))).toBe(true);
     }
   });
 

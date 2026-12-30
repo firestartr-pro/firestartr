@@ -135,7 +135,7 @@ describe('kind registry', () => {
         requiresExplicitPath: false,
       },
       OrgSettingsClaim: {
-        directory: 'orgSettings',
+        directory: 'orgsettings',
         requiresExplicitPath: false,
       },
       ArgoDeployClaim: { directory: 'argocd', requiresExplicitPath: false },

@@ -43,7 +43,7 @@ node packages/cdk8s_renderer/tools/generate-claims.mjs [options]
 Output layout:
 
 ```
-<out>/claims/{components,groups,users,systems,domains,orgSettings}/
+<out>/claims/{components,groups,users,systems,domains,orgsettings}/
 <out>/globals/                     copy of __tests__/fixtures/globals
 <out>/initializers/                copy of __tests__/fixtures/initializers
 <out>/.config/claims_defaults.yaml
@@ -54,7 +54,7 @@ The generated set is wired up rather than flat: domains own systems, systems own
 components; groups carry members and sparse parent groups; components are
 hub-heavy (a few hubs expose and consume many APIs, most expose about one); each
 claim draws its features from a local feature catalog; and a single
-`orgSettings` claim is always emitted. `generator-manifest.json` records the
+`orgsettings` claim is always emitted. `generator-manifest.json` records the
 `seed`, `tier`, `org`, per-kind counts and `total`, which the harness uses as its
 correctness guard.
 

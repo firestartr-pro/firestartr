@@ -3,6 +3,7 @@ import { dumpYaml, getPath, fromYaml, toYaml } from './common';
 import { cloneCatalog } from './clone_catalog';
 
 import {
+  getClaimFolder,
   moveFile,
   removeFile,
   writeClaim,
@@ -22,6 +23,8 @@ import { stripAnsi } from './strip_ansi';
 
 export default {
   writeClaim,
+
+  getClaimFolder,
 
   writeEntity,
 

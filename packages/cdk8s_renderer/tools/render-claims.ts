@@ -61,6 +61,7 @@ const CLAIM_TYPE_DIRS = new Set([
   'argocd',
   'orgWebhook',
   'orgrulesets',
+  'orgsettings',
   'features',
 ]);
 

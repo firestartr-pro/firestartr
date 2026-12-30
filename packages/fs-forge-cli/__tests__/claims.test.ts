@@ -55,7 +55,7 @@ describe('deterministicPath', () => {
     ['DomainClaim', 'claims/domains/example.yaml'],
     ['OrgWebhookClaim', 'claims/orgWebhook/example.yaml'],
     ['ArgoDeployClaim', 'claims/argocd/example.yaml'],
-    ['OrgSettingsClaim', 'claims/orgSettings/example.yaml'],
+    ['OrgSettingsClaim', 'claims/orgsettings/example.yaml'],
   ])('maps %s to its claims directory', (kind, expected) => {
     expect(deterministicPath(kind, 'example')).toBe(expected);
   });
