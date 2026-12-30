@@ -26,5 +26,6 @@ immediately, so a recreated claim-ref never reads stale `DELETED`.
   long-running daemon.
 - `DELETED` is a best-effort, time-boxed read window — guaranteed for the TTL
   after deletion, not forever.
-- After an informer resync the live set self-heals from the API server;
-  tombstones are managed separately on their own TTL clock.
+- After an informer relist the live set self-heals from the API server, and a CR
+  deleted while the watch was down becomes a tombstone; tombstones are managed
+  separately on their own TTL clock.

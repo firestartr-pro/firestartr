@@ -26,19 +26,12 @@ export async function runService(): Promise<void> {
 
   await createServer(cache, config.port);
 
-  process.on('SIGTERM', () => {
+  const shutdown = async () => {
     log.info('Shutting down...');
-    for (const informer of informers) {
-      informer.stop();
-    }
+    await Promise.allSettled(informers.map((informer) => informer.stop()));
     process.exit(0);
-  });
+  };
 
-  process.on('SIGINT', () => {
-    log.info('Shutting down...');
-    for (const informer of informers) {
-      informer.stop();
-    }
-    process.exit(0);
-  });
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
 }

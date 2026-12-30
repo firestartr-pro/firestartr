@@ -119,6 +119,7 @@ async function checkPhasePassThrough(
   const name = 'phase_pass_through';
   const api = kc.makeApiClient(CustomObjectsApi);
   const mismatches: string[] = [];
+  let compared = 0;
 
   for (const plural of DUMMY_PLURALS) {
     try {
@@ -128,11 +129,12 @@ async function checkPhasePassThrough(
         namespace: NAMESPACE,
         plural,
       });
-      const items: any[] = (resp as any)?.body?.items || [];
+      const items: any[] = (resp as any)?.items || [];
       for (const item of items) {
         const kind: string = item.kind || '';
         const name: string = item.metadata?.name || '';
         const actualPhase: string = item.status?.highPriorityState || 'UNKNOWN';
+        compared++;
         const projection = projections.find(
           (p) => p.kind === kind && p.name === name,
         );
@@ -151,11 +153,15 @@ async function checkPhasePassThrough(
     }
   }
 
+  if (compared === 0) {
+    mismatches.push('No CRs were compared: the CR list came back empty');
+  }
+
   if (mismatches.length === 0) {
     return {
       name,
       passed: true,
-      detail: `All ${projections.length} projections match CR status.highPriorityState`,
+      detail: `All ${compared} CRs compared; ${projections.length} projections match CR status.highPriorityState`,
     };
   }
   return { name, passed: false, detail: mismatches.join('; ') };
@@ -171,7 +177,7 @@ async function deleteAllDummies(kc: KubeConfig): Promise<void> {
         namespace: NAMESPACE,
         plural,
       });
-      const items: any[] = (resp as any)?.body?.items || [];
+      const items: any[] = (resp as any)?.items || [];
       for (const item of items) {
         const name: string = item.metadata?.name || '';
         try {
@@ -210,7 +216,7 @@ async function waitForAllDeleted(
           namespace: NAMESPACE,
           plural,
         });
-        total += (((resp as any)?.body?.items || []) as any[]).length;
+        total += (((resp as any)?.items || []) as any[]).length;
       } catch {
         // may 404 if CRD is gone — unlikely for dummies
       }
