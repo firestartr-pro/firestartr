@@ -282,5 +282,57 @@ describe("The lazy load", () => {
 
   });
 
-});
 
+  it("fails with an error that names the file when the requested claim is malformed", async () => {
+    await context.applyPatches("group_a", [{ op: "remove", path: "/kind" }]);
+
+    let error = "";
+    try {
+      await loadClaim(
+        "GroupClaim-group_a",
+        'firestartr-test',
+        {
+          ComponentClaim: {
+            platformOwner: "group:my-team",
+          },
+        },
+        patchClaim,
+        loadInitializers,
+        loadGlobals,
+        loadOverrides,
+        loadNormalizers,
+        await context.getClaimsDir()
+      );
+    } catch (err) {
+      error = String(err);
+    }
+
+    expect(error).toContain("GroupClaim-group_a not found");
+    expect(error).toContain("group_a.yaml");
+  });
+
+  it("warns about a malformed unrelated file and still loads the requested claim", async () => {
+    await context.addSupportFile(
+      "unrelated/notes.yaml",
+      "owner:\n  name: group_a\n"
+    );
+
+    const [result] = await loadClaim(
+      "GroupClaim-group_a",
+      'firestartr-test',
+      {
+        ComponentClaim: {
+          platformOwner: "group:my-team",
+        },
+      },
+      patchClaim,
+      loadInitializers,
+      loadGlobals,
+      loadOverrides,
+      loadNormalizers,
+      await context.getClaimsDir()
+    );
+
+    expect(Object.keys(result)).toContain("GroupClaim-group_a");
+  });
+});
