@@ -16,6 +16,7 @@ export default {
       transform: {
         '^.+\\.js$': ['ts-jest'],
       },
+      transformIgnorePatterns: ['/node_modules/undici/'],
     },
   ],
 };

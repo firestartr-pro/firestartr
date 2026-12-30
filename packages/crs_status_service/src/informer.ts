@@ -1,4 +1,10 @@
-import { KubeConfig, CustomObjectsApi, Watch } from '@kubernetes/client-node';
+import {
+  KubeConfig,
+  CustomObjectsApi,
+  makeInformer,
+  ERROR,
+  type Informer,
+} from '@kubernetes/client-node';
 import type { StatusProjection, Condition } from './types';
 import type { StatusCache } from './cache';
 import type { ServiceConfig } from './config';
@@ -58,153 +64,113 @@ function pluralToKind(plural: string): string {
   return map[plural] || plural;
 }
 
+export type InformerFactory = (
+  kc: KubeConfig,
+  path: string,
+  listFn: () => Promise<any>,
+) => Informer<any>;
+
+const RESTART_DELAY_MS = 5000;
+
 export class KindInformer {
-  private kc: KubeConfig;
-  private api: CustomObjectsApi;
-  private watch: Watch;
-  private watchRequest: any = null;
-  private shouldReconnect = true;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private resourceVersion: string | undefined;
+  private informer: Informer<any>;
+  private stopped = false;
+  private ready = false;
+  private restartTimer: ReturnType<typeof setTimeout> | null = null;
+  private onFirstError: ((err: any) => void) | null = null;
 
   constructor(
     private config: ServiceConfig,
     private plural: string,
     private cache: StatusCache,
+    createInformer: InformerFactory = makeInformer as InformerFactory,
+    kc: KubeConfig = KindInformer.defaultKubeConfig(),
   ) {
-    this.kc = new KubeConfig();
-    this.kc.loadFromDefault();
-    this.api = this.kc.makeApiClient(CustomObjectsApi);
-    this.watch = new Watch(this.kc);
+    const api = kc.makeApiClient(CustomObjectsApi);
+    const path = `/apis/${config.apiGroup}/${config.apiVersion}/namespaces/${config.namespace}/${plural}`;
+    this.informer = createInformer(kc, path, () =>
+      api.listNamespacedCustomObject({
+        group: config.apiGroup,
+        version: config.apiVersion,
+        namespace: config.namespace,
+        plural,
+      }),
+    );
+    this.informer.on('add', (obj) => this.upsert('ADDED', obj));
+    this.informer.on('update', (obj) => this.upsert('MODIFIED', obj));
+    this.informer.on('delete', (obj) => this.remove(obj));
+    this.informer.on(ERROR, (err) => this.handleError(err));
   }
 
-  private watchPath(): string {
-    return `/apis/${this.config.apiGroup}/${this.config.apiVersion}/namespaces/${this.config.namespace}/${this.plural}`;
+  private static defaultKubeConfig(): KubeConfig {
+    const kc = new KubeConfig();
+    kc.loadFromDefault();
+    return kc;
   }
 
+  /**
+   * Resolves once the first list has filled the cache. Rejects if the
+   * informer errors before that, so the service fails fast at boot.
+   */
   async start(): Promise<void> {
-    await this.listExisting();
-    this.startWatch();
-  }
-
-  stop(): void {
-    this.shouldReconnect = false;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.watchRequest && typeof this.watchRequest.abort === 'function') {
-      this.watchRequest.abort();
-    }
-  }
-
-  private async listExisting(): Promise<void> {
+    const failed = new Promise<never>((_, reject) => {
+      this.onFirstError = reject;
+    });
     try {
-      const response = await this.api.listNamespacedCustomObject({
-        group: this.config.apiGroup,
-        version: this.config.apiVersion,
-        namespace: this.config.namespace,
-        plural: this.plural,
-      });
-      const body = response.body as any;
-      this.resourceVersion = body?.metadata?.resourceVersion;
-      const items: any[] = body?.items || [];
-      const kind = pluralToKind(this.plural);
-      for (const item of items) {
-        const projection = buildProjection(item, this.config.namespace);
-        if (!projection.kind) {
-          projection.kind = kind;
-        }
-        this.cache.upsert(projection.kind, projection.name, projection);
-      }
-      log.info(`Listed ${items.length} existing CRs for ${this.plural}`);
-    } catch (err: any) {
-      log.error(
-        `Failed to list existing CRs for ${this.plural}: ${err.message}`,
-      );
-      throw err;
+      // A failed first list fires the error callback (rejecting `failed`)
+      // before start() resolves, so `failed` wins the race.
+      await Promise.race([this.informer.start(), failed]);
+    } finally {
+      this.onFirstError = null;
     }
+    this.ready = true;
+    log.info(`Informer ready for ${this.plural}`);
   }
 
-  private startWatch(): void {
-    if (!this.shouldReconnect) return;
-
-    const path = this.watchPath();
-    log.info(`Starting watch for ${this.plural} at ${path}`);
-
-    const queryParams: Record<string, string> = {};
-    if (this.resourceVersion) {
-      queryParams.resourceVersion = this.resourceVersion;
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
     }
-
-    this.watch
-      .watch(
-        path,
-        queryParams,
-        (phase: string, obj: any) => {
-          this.handleEvent(phase, obj);
-        },
-        (err: any) => {
-          if (err) {
-            log.error(`Watch error for ${this.plural}: ${err.message || err}`);
-          } else {
-            log.info(`Watch for ${this.plural} ended`);
-          }
-          this.scheduleReconnect();
-        },
-      )
-      .then((req: any) => {
-        this.watchRequest = req;
-      })
-      .catch((err: any) => {
-        log.error(
-          `Failed to start watch for ${this.plural}: ${err.message || err}`,
-        );
-        this.scheduleReconnect();
-      });
+    await this.informer.stop();
   }
 
-  private handleEvent(phase: string, obj: any): void {
+  private upsert(phase: string, obj: any): void {
     if (!obj?.metadata?.name) return;
     const kind = obj.kind || pluralToKind(this.plural);
-    const name = obj.metadata.name;
-
-    switch (phase) {
-      case 'ADDED':
-      case 'MODIFIED': {
-        const projection = buildProjection(obj, this.config.namespace);
-        projection.kind = kind;
-        this.cache.upsert(kind, name, projection);
-        log.info(`Cache ${phase}: ${kind}/${name} -> ${projection.phase}`);
-        break;
-      }
-      case 'DELETED': {
-        this.cache.delete(kind, name, this.config.tombstoneTtlMs);
-        log.info(`Cache DELETED: ${kind}/${name} (tombstone set)`);
-        break;
-      }
-      default:
-        break;
-    }
+    const projection = buildProjection(obj, this.config.namespace);
+    projection.kind = kind;
+    this.cache.upsert(kind, obj.metadata.name, projection);
+    log.info(
+      `Cache ${phase}: ${kind}/${obj.metadata.name} -> ${projection.phase}`,
+    );
   }
 
-  private scheduleReconnect(): void {
-    if (!this.shouldReconnect) return;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
+  private remove(obj: any): void {
+    if (!obj?.metadata?.name) return;
+    const kind = obj.kind || pluralToKind(this.plural);
+    this.cache.delete(kind, obj.metadata.name, this.config.tombstoneTtlMs);
+    log.info(`Cache DELETED: ${kind}/${obj.metadata.name} (tombstone set)`);
+  }
+
+  private handleError(err: any): void {
+    if (this.stopped) return;
+    log.error(`Informer error for ${this.plural}: ${err?.message || err}`);
+    if (!this.ready) {
+      this.onFirstError?.(err);
+      return;
     }
-    const delay = 5000;
-    log.info(`Reconnecting watch for ${this.plural} in ${delay}ms`);
-    this.reconnectTimer = setTimeout(() => {
-      void this.listExisting()
-        .then(() => this.startWatch())
-        .catch((err: any) => {
-          log.error(
-            `Reconnect list failed for ${this.plural}: ${err?.message || err}`,
-          );
-          this.scheduleReconnect();
-        });
-    }, delay);
+    this.scheduleRestart();
+  }
+
+  private scheduleRestart(): void {
+    if (this.stopped || this.restartTimer) return;
+    log.info(`Restarting informer for ${this.plural} in ${RESTART_DELAY_MS}ms`);
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if (this.stopped) return;
+      this.informer.start().catch((err: any) => this.handleError(err));
+    }, RESTART_DELAY_MS);
   }
 }

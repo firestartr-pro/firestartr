@@ -15,7 +15,7 @@ justification.
 ADR-0005 demands isolation from the operator, which raised the question of
 whether CLI membership violates it. It does not: as a sibling subcommand,
 `crs_status_service` has no import edge to `operator` (the specific coupling
-ADR-0005 forbids), keeps its own `@kubernetes/client-node@1.4.0` pin in its own
+ADR-0005 forbids), declares its own `@kubernetes/client-node` dependency in its own
 `package.json`, and runs in its own pod — so runtime isolation ("Backstage
 read-traffic never touches the reconcile process") is delivered by separate
 pods, not separate images.
