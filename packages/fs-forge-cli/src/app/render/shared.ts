@@ -1,3 +1,4 @@
+import { parseFeatureReleaseTag } from '../../utils/featureReleaseTag.js';
 import { parseRepoSlug } from '../dotFirestartr.js';
 
 import type { AppServiceInput } from '../../schema/appInputs.js';
@@ -20,21 +21,13 @@ export function preserveEol(rendered: string, existingContent: string): string {
   return rendered;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export function extractFeatureMajor(
   feature: { ref?: unknown; version?: unknown },
   featureName: string,
 ): number | undefined {
   if (typeof feature.ref === 'string') {
-    const namedMatch = new RegExp(
-      `^${escapeRegExp(featureName)}-v(\\d+)(?:\\.\\d+)*$`,
-    ).exec(feature.ref);
-    if (namedMatch) return Number(namedMatch[1]);
-    const semverMatch = /^v?(\d+)(?:\.\d+)*$/.exec(feature.ref);
-    if (semverMatch) return Number(semverMatch[1]);
+    const release = parseFeatureReleaseTag(featureName, feature.ref);
+    if (release) return release.major;
   }
   if (typeof feature.version === 'string') {
     const match = /^v?(\d+)(?:\.\d+)*$/.exec(feature.version);
