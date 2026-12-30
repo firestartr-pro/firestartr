@@ -597,7 +597,7 @@ describe('create orgsettings command', () => {
       '--providers.github.billing_email',
       'example',
     ];
-    args.push('--path', 'claims/orgSettings/example.yaml');
+    args.push('--path', 'claims/orgsettings/example.yaml');
 
     const { error } = await captureOutput(() =>
       CreateOrgSettings.run(args, { root: ROOT }),

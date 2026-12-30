@@ -53,3 +53,28 @@ describe("Write entity", () => {
     ).toBeDefined();
   });
 });
+
+describe("Write claim", () => {
+  it.each([
+    ["OrgSettingsClaim", "orgsettings"],
+    ["ComponentClaim", "components"],
+    ["GroupClaim", "groups"],
+    ["UserClaim", "users"],
+    ["OrgWebhookClaim", "orgwebhooks"],
+    ["SecretsClaim", "secretss"],
+  ])("writes a %s into %s", (kind, folder) => {
+    const claimsPath = fs.mkdtempSync(path.join("/tmp", "claim_write_test"));
+
+    try {
+      io.writeClaim({ kind, name: "Example" }, claimsPath);
+
+      expect(io.getClaimFolder(kind)).toBe(folder);
+      expect(fs.readdirSync(claimsPath)).toEqual([folder]);
+      expect(fs.readdirSync(path.join(claimsPath, folder))).toEqual([
+        "example.yaml",
+      ]);
+    } finally {
+      fs.rmSync(claimsPath, { recursive: true, force: true });
+    }
+  });
+});

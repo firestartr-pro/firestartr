@@ -136,7 +136,7 @@ const KIND_OVERRIDES = {
     ],
   },
   OrgSettingsClaim: {
-    claimsDirectory: 'orgSettings',
+    claimsDirectory: 'orgsettings',
     catalogOnly: false,
     preflight: null,
     orgField: 'providers.github.org',

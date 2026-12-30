@@ -114,7 +114,7 @@ Options:
   --help          Show this help
 
 Output layout:
-  <out>/claims/{components,groups,users,systems,domains,orgSettings}/
+  <out>/claims/{components,groups,users,systems,domains,orgsettings}/
   <out>/globals/                     copy of __tests__/fixtures/globals
   <out>/initializers/                copy of __tests__/fixtures/initializers
   <out>/.config/claims_defaults.yaml
@@ -200,7 +200,7 @@ const FEATURE_CATALOG = [
 ];
 
 function planCounts(tier) {
-  // Weights sum to 0.9; orgSettings gets 1. A minimum of one of each non-singleton
+  // Weights sum to 0.9; orgsettings gets 1. A minimum of one of each non-singleton
   // kind keeps small test tiers valid, and the remainder folds into components so
   // the per-kind counts always sum to the tier exactly.
   const weights = [
@@ -211,7 +211,7 @@ function planCounts(tier) {
     ['domain', 0.05],
   ];
   const remaining = tier - 1;
-  const counts = { orgSettings: 1 };
+  const counts = { orgsettings: 1 };
   let allocated = 0;
   for (const [kind, w] of weights) {
     counts[kind] = Math.max(1, Math.round(remaining * w));
@@ -401,7 +401,7 @@ function buildPlan(args) {
   }
 
   jobs.push({
-    plural: 'orgSettings',
+    plural: 'orgsettings',
     name: `orgsettings-${args.org}`,
     flags: [
       'create', 'orgsettings',
