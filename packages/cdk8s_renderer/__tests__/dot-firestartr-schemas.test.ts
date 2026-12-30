@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import AjvDraft07 from 'ajv';
 import Ajv from 'ajv/dist/2020';
 import { parse } from 'yaml';
 import { schemas, stateAppsEnv } from '../src/schemas/dot-firestartr';
@@ -38,7 +39,15 @@ const required: Record<Directory, string[]> = {
     'services/0/repo',
     'services/0/service_names',
   ],
-  platforms: ['type', 'name', 'tenants', 'envs'],
+  platforms: [
+    'type',
+    'name',
+    'tenants',
+    'envs',
+    'allowedClaims/0/resourceTypes',
+    'allowedClaims/0/providers',
+    'allowedClaims/0/backend',
+  ],
   docker_registries: [
     'name',
     'registry',
@@ -60,7 +69,6 @@ const strings: Record<Directory, string[]> = {
     'services/0/service_names/0',
   ],
   platforms: [
-    'type',
     'name',
     'tenants/0',
     'envs/0',
@@ -123,6 +131,8 @@ const special: Record<Directory, InvalidCase[]> = {
       'additionalProperties',
     ],
     ['claim item type', 'allowedClaims/0', '', 'type'],
+    ['unknown type', 'type', 'typo', 'enum'],
+    ['empty type', 'type', '', 'enum'],
   ],
   docker_registries: [
     ['default type', 'default', '', 'type'],
@@ -244,10 +254,9 @@ test('preserves permissive optional and empty-string configurations', () => {
   const platform = structuredClone(fixtures.platforms);
   Object.assign(platform, {
     name: '',
-    type: '',
     tenants: [''],
     envs: [''],
-    allowedClaims: [{}, { backend: '' }],
+    allowedClaims: [{ resourceTypes: [''], providers: [''], backend: '' }],
   });
   const validate = ajv.compile(schemas.platforms);
   expect(validate(platform)).toBe(true);
@@ -259,6 +268,69 @@ test('preserves permissive optional and empty-string configurations', () => {
   registry.default = false;
   delete (registry.base_paths as Config).charts;
   expect(ajv.compile(schemas.docker_registries)(registry)).toBe(true);
+});
+
+// Hydration rewrites `$schema` to draft-07 before validating platform files.
+describe.each([
+  ['draft 2020-12', () => ajv.compile(schemas.platforms)],
+  [
+    'draft-07',
+    () =>
+      new AjvDraft07({ allErrors: true }).compile({
+        ...schemas.platforms,
+        $schema: 'http://json-schema.org/draft-07/schema#',
+      }),
+  ],
+])('platform type rules under %s', (_dialect, compile) => {
+  const validate = compile();
+  const { allowedClaims, ...base } = fixtures.platforms;
+  const [claim] = allowedClaims as Config[];
+
+  test.each(['kubernetes', 'tfworkspaces', 'vmss'])(
+    'accepts type %s without allowedClaims',
+    (type) => {
+      expect(validate({ ...base, type })).toBe(true);
+    },
+  );
+
+  test('accepts allowedClaims on tfworkspaces', () => {
+    expect(validate({ ...base, type: 'tfworkspaces', allowedClaims })).toBe(
+      true,
+    );
+  });
+
+  test.each(['kubernetes', 'vmss'])('rejects allowedClaims on %s', (type) => {
+    for (const claims of [allowedClaims, []]) {
+      expect(validate({ ...base, type, allowedClaims: claims })).toBe(false);
+      expect(validate.errors?.map((error) => error.instancePath)).toContain(
+        '/allowedClaims',
+      );
+    }
+  });
+
+  test('rejects an unknown type', () => {
+    expect(validate({ ...base, type: 'typo' })).toBe(false);
+  });
+
+  test.each(['resourceTypes', 'providers', 'backend'])(
+    'rejects an allowedClaims entry without %s',
+    (field) => {
+      const incomplete = { ...claim };
+      delete incomplete[field];
+      const config = {
+        ...base,
+        type: 'tfworkspaces',
+        allowedClaims: [claim, incomplete],
+      };
+      expect(validate(config)).toBe(false);
+      expect(validate.errors).toHaveLength(1);
+      expect(validate.errors?.[0]).toMatchObject({
+        keyword: 'required',
+        instancePath: '/allowedClaims/1',
+        params: { missingProperty: field },
+      });
+    },
+  );
 });
 
 test('application and service platform references resolve', () => {

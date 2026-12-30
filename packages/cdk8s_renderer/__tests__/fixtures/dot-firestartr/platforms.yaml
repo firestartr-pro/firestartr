@@ -1,4 +1,4 @@
-type: kubernetes
+type: tfworkspaces
 name: example-dev
 tenants: [example-team]
 envs: [dev, test]

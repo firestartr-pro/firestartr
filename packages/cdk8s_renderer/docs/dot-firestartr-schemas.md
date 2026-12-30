@@ -50,7 +50,13 @@ Its standalone JSON file is available at
 
 ## Compatibility
 
-Applications and platforms preserve the action schemas' validation rules.
+Applications preserve the action schemas' validation rules.
+Platforms preserve those rules but restrict `type` to `kubernetes`,
+`tfworkspaces` or `vmss`, accept `allowedClaims` only on `tfworkspaces`, and
+require `resourceTypes`, `providers` and `backend` in each entry. **Previously
+accepted platform files that break these rules are now rejected.** Hydration
+reads the platform schema as draft-07, so its rules must use only keywords that
+draft-07 also supports.
 Registries preserve those rules but restrict `auth_strategy` to `aws_oidc`,
 `azure_oidc`, `generic`, `ghcr`, `dockerhub` or `none`. **Previously accepted
 arbitrary authentication strategy strings are now rejected.** Registry hosts

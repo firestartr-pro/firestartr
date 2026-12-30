@@ -10,6 +10,7 @@ export default {
       type: 'string',
       title: 'Platform type',
       description: 'Type identifying the platform.',
+      enum: ['kubernetes', 'tfworkspaces', 'vmss'],
     },
     name: {
       type: 'string',
@@ -41,7 +42,7 @@ export default {
     allowedClaims: {
       title: 'Allowed claims',
       description:
-        'Claim resource types, providers and backends available on the platform.',
+        'Claim resource types, providers and backends available on the platform. Only for tfworkspaces platforms.',
       type: 'array',
       items: {
         title: 'Allowed claim configuration',
@@ -77,10 +78,17 @@ export default {
             description: 'Backend used for the allowed claims.',
           },
         },
+        required: ['resourceTypes', 'providers', 'backend'],
         additionalProperties: false,
       },
     },
   },
+  // Hydration reads this schema as draft-07: use only keywords it also supports.
+  if: {
+    properties: { type: { enum: ['kubernetes', 'vmss'] } },
+    required: ['type'],
+  },
+  then: { properties: { allowedClaims: false } },
   required: ['type', 'name', 'tenants', 'envs'],
   additionalProperties: false,
 };
