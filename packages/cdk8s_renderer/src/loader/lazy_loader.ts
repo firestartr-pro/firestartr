@@ -336,11 +336,13 @@ export async function loadClaim(
 let LoadedClaims = {};
 let VisitedClaims = {};
 let DuplicatedClaims = {};
+let InvalidClaimFiles: string[] = [];
 
 export function resetLazyLoader() {
   LoadedClaims = {};
   VisitedClaims = {};
   DuplicatedClaims = {};
+  InvalidClaimFiles = [];
 
   loader.resetFileInitializersCache();
 }
@@ -366,7 +368,11 @@ async function lazyGetClaim(
   if (indice in LoadedClaims) {
     return LoadedClaims[indice];
   } else {
-    throw new Error(`Error: ${kind}-${name} not found`);
+    const invalid = InvalidClaimFiles.length
+      ? ` (invalid claim file${InvalidClaimFiles.length > 1 ? 's' : ''}: ${InvalidClaimFiles.join(', ')})`
+      : '';
+
+    throw new Error(`Error: ${kind}-${name} not found${invalid}`);
   }
 }
 
@@ -436,8 +442,15 @@ async function loadRawClaim(entry: string): Promise<void> {
 
       const claim: any = common.io.fromYaml(data);
 
-      if (!('kind' in claim && 'name' in claim)) {
+      if (
+        !claim ||
+        typeof claim !== 'object' ||
+        !('kind' in claim && 'name' in claim)
+      ) {
         log.warn(`Invalid claim file ${entry}`);
+        InvalidClaimFiles.push(entry);
+
+        ok();
       } else {
         const claimKey = `${claim.kind}-${claim.name}`;
 
