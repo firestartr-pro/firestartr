@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.4.0](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.3.2...fs-forge-cli-v3.4.0) (2026-12-30)
+
+
+### Features
+
+* **fs-forge-cli:** validate platform files ([#415](https://github.com/firestartr-pro/firestartr/issues/415)) ([871c0ff](https://github.com/firestartr-pro/firestartr/commit/871c0ff8b4b819c5ede0709b962bccfb27834758))
+
+
+### Bug Fixes
+
+* use claims/orgsettings as the single OrgSettingsClaim folder ([#431](https://github.com/firestartr-pro/firestartr/issues/431)) ([430df1b](https://github.com/firestartr-pro/firestartr/commit/430df1be415525d1265467624918c3a658ca0132))
+
 ## [3.3.2](https://github.com/firestartr-pro/firestartr/compare/fs-forge-cli-v3.3.1...fs-forge-cli-v3.3.2) (2026-12-17)
 
 
