@@ -5,6 +5,7 @@ import {
 } from '../../../imports/firestartr.dev';
 import { GroupVersionKind } from 'cdk8s';
 import { BaseGithubChart } from './base';
+import { kubernetesLabelsFromRepo } from '../../utils/kubernetesId';
 
 export default class RepoSecretsSectionChart extends BaseGithubChart {
   constructor(
@@ -36,6 +37,8 @@ export default class RepoSecretsSectionChart extends BaseGithubChart {
     const cr = {
       metadata: {
         name: this.get('repoCr').metadata.name,
+
+        ...kubernetesLabelsFromRepo(this.get('repoCr')),
 
         annotations: {
           'firestartr.dev/external-name': claim.name,
