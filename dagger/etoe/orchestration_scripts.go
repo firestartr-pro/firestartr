@@ -12,6 +12,7 @@ package main
 func bootOperatorShellScript() string {
 	return "set -eu\n" +
 		findControllerDeploymentShellScript() +
+		grantFixturePermissionsShellScript() +
 		findControllerConfigMapShellScript() +
 		filterBaselineKindListShellScript() +
 		`if [ -n "$cm" ]; then
@@ -44,6 +45,16 @@ else
   kubectl -n default set env "deployment/$dep" ORG="${FIRESTARTR_E2E_ORG}" "OPERATOR_KIND_LIST=${current}" "OPERATOR_NUMBER_OF_MAX_SLOTS=${FIRESTARTR_MAX_SLOTS:-1}"
 fi` + "\n" +
 		waitForControllerRolloutAndPodStabilizationShellScript()
+}
+
+// grantFixturePermissionsShellScript lets the controller ServiceAccount manage
+// ConfigMaps, which the TFWorkspace fixtures create through the Terraform
+// kubernetes provider. The chart Role only covers what the operator itself uses.
+func grantFixturePermissionsShellScript() string {
+	return `sa="$(kubectl -n default get deployment "$dep" -o jsonpath='{.spec.template.spec.serviceAccountName}')"
+kubectl -n default create role e2e-fixtures --verb=get,create,update,patch,delete --resource=configmaps --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n default create rolebinding e2e-fixtures --role=e2e-fixtures --serviceaccount="default:$sa" --dry-run=client -o yaml | kubectl apply -f -
+`
 }
 
 // filterBaselineKindListShellScript intersects the configured target kinds with
